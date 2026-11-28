@@ -586,7 +586,12 @@ async function startWreckSimulation(
   // there.
   hud.diveComputer.focus();
   const audio = new WebAudioService();
-  const audioResume = audio.resume();
+  // Asked for here, inside the Start press that unlocks sound, but not waited
+  // for (#319): the dive does not need its sound to start. A context that
+  // cannot start, as Firefox's on a machine with no audio output, keeps its
+  // resume pending for good, and waiting on it left the player on an empty
+  // dive shell with no error. Until it runs, a cue is not played (`play`).
+  void audio.resume().catch((error: unknown) => console.error(error));
   const renderer = await createSelectedRenderer();
   // The dive and the factors it is planned with have to come from the same
   // place. Taking the state from the save and the factors from the setup
@@ -913,7 +918,6 @@ async function startWreckSimulation(
   }
   window.addEventListener("pagehide", handlePageHide, { once: true });
   try {
-    await audioResume;
     await controller.start(hud.viewport);
   } catch (error) {
     stopWatchingLifecycle();
