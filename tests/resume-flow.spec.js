@@ -248,6 +248,9 @@ test.describe('on a small landscape phone', () => {
     // Shift+Tab back from Start to Resume: each focused control lies inside
     // the panel's visible box and clear of the banner's.
     for (let step = 0; step < 40; step += 1) {
+      // The panel finishes scrolling a focused control into view in the
+      // frame after the focus (#317), so the geometry is read after it.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
       const geometry = await page.evaluate(() => {
         const focused = document.activeElement;
         const rect = (el) => {
