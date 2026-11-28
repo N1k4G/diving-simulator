@@ -350,14 +350,42 @@ test('the start error takes focus on its heading and is no live region', async (
 });
 
 test('a renderer start that never settles ends on the start error (#319)', async ({ page }) => {
-  // Pixi's WebGL renderer chunk, loaded inside Application.init, never
-  // arrives, so the start neither finishes nor fails: after the 15 s start
-  // timeout (src/render/start-timeout.ts) the dive gives up on it.
-  await page.route('**/dist/assets/WebGLRenderer-*', () => undefined);
+  // Pixi's renderer chunk, loaded inside Application.init, never arrives, so
+  // the start neither finishes nor fails: after the 15 s start timeout
+  // (src/render/start-timeout.ts) the dive gives up on it. All three are
+  // held back: where a browser has no WebGL, Pixi falls back to its canvas
+  // renderer and never asks for the WebGL one (Firefox headless on the CI
+  // runner, with no display).
+  await page.route('**/dist/assets/{WebGL,WebGPU,Canvas}Renderer-*', () => undefined);
   await startDive(page);
 
   const error = page.locator('[data-start-error]');
   await expect(error).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#start-error-heading')).toBeFocused();
   await expect(page.locator('[data-renderer]')).toHaveCount(0);
+});
+
+test('a dive starts though its sound never does (#319)', async ({ page }) => {
+  // Where the browser has no audio output, Firefox's AudioContext.resume()
+  // never settles (#319: on the CI runner, under Xvfb). The dive asks for its
+  // sound inside the Start press but does not wait for it. The context stays
+  // suspended too, as there: Chromium's runs at once under Playwright, so the
+  // dive would never ask it to resume. (Playwright's WebKit on Windows has no
+  // AudioContext at all; the dive then starts silent, src/audio/audio-service.ts.)
+  await page.addInitScript(() => {
+    if (!window.AudioContext) return;
+    Object.defineProperty(window.AudioContext.prototype, 'state', { get: () => 'suspended' });
+    window.AudioContext.prototype.resume = () => new Promise(() => {});
+  });
+  // The page beforeEach loaded has not run it.
+  await page.reload();
+  await startDive(page);
+
+  await page.locator('[data-renderer=pixi] canvas').waitFor({ timeout: 10_000 });
+  await expect(page.locator('[data-start-error]')).toHaveCount(0);
+  await expect(page.locator('[data-surface-prompt]')).toBeVisible();
+  // And it runs: S begins it, as on any start (wreck-slice.spec.js).
+  await page.keyboard.down('s');
+  await expect(page.locator('[data-surface-prompt]')).toBeHidden();
+  await page.keyboard.up('s');
 });

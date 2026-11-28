@@ -139,11 +139,13 @@ export class PixiWreckRenderer implements SceneRenderer {
     }
 
     const app = new Application();
-    // A start that never settles (#319: headed Firefox on software WebGL)
-    // would leave the player on an empty dive shell with no error. After the
-    // timeout the start fails as any other does, and the caller shows the
-    // start error. An init that finishes later is destroyed unseen: its
-    // canvas was never put in the page, and this renderer stays unmounted.
+    // A start that never settles, a renderer chunk that never arrives or a
+    // driver that never answers, would leave the player on an empty dive
+    // shell with no error (#319, a safeguard: the hang seen there was the
+    // sound's, src/app/wreck-app.ts). After the timeout the start fails as
+    // any other does, and the caller shows the start error. An init that
+    // finishes later is destroyed unseen: its canvas was never put in the
+    // page, and this renderer stays unmounted.
     this.#mounting = true;
     try {
       await settleWithin(

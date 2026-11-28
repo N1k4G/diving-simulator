@@ -6,9 +6,11 @@ import {
   settleWithin,
 } from "../../src/render/start-timeout";
 
-// #319: under headed Firefox on software WebGL, Pixi's Application.init never
-// settled, and the player was left on an empty dive shell with no error. The
-// renderer's start now times out into the start error.
+// #319: a renderer start that never settles, a chunk that never arrives or a
+// driver that never answers, would leave the player on an empty dive shell
+// with no error. The renderer's start times out into the start error. (The
+// hang #319 reported was the sound's, src/app/wreck-app.ts; this is the
+// safeguard for the renderer's own.)
 
 /** The fake Pixi apps, in the order they were made. */
 const apps: FakeApplication[] = [];

@@ -1,6 +1,8 @@
 /**
  * How long the Pixi renderer's start may take before the dive gives up on it
- * and shows the start error (#319).
+ * and shows the start error (#319). A safeguard: the start CI once saw hang
+ * was waiting on the sound, not on Pixi (src/app/wreck-app.ts), but a chunk
+ * that never arrives or a driver that never answers would hang it the same.
  *
  * A start on a desktop or a phone takes well under a second, but it is not
  * only GPU work: Pixi's `Application.init` also loads its WebGL renderer as a
