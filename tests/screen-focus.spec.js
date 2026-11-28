@@ -348,3 +348,16 @@ test('the start error takes focus on its heading and is no live region', async (
   await page.keyboard.press('Tab');
   await expect(error.getByRole('button', { name: 'Reload and try again' })).toBeFocused();
 });
+
+test('a renderer start that never settles ends on the start error (#319)', async ({ page }) => {
+  // Pixi's WebGL renderer chunk, loaded inside Application.init, never
+  // arrives, so the start neither finishes nor fails: after the 15 s start
+  // timeout (src/render/start-timeout.ts) the dive gives up on it.
+  await page.route('**/dist/assets/WebGLRenderer-*', () => undefined);
+  await startDive(page);
+
+  const error = page.locator('[data-start-error]');
+  await expect(error).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#start-error-heading')).toBeFocused();
+  await expect(page.locator('[data-renderer]')).toHaveCount(0);
+});
