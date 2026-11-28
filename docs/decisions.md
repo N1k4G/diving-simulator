@@ -527,10 +527,11 @@ geometry alone (#262, #288).
    wide, so on a phone held upright the open instructor panel stops 8 px
    above the dock as measured (`trackDockHeight`, `--wreck-dock-height`), not
    only above the pad; enforced by `tests/instructor-panel.spec.js` (a
-   technical dive with six cylinders at 340×640 among its sizes). Open gaps: the
+   technical dive with six cylinders, from 340×640 to 390×844, no hint shown). Open gaps: the
    instructor panel on a rebreather at 340 to 375 px, 20 to 24 px tall, #271.
    Where both stand under the HUD, an open instructor panel covers the
-   hint's last line at 320×568 (win32), which no test measures, #271.
+   hint's last line at 320×568 (win32) and at 340×640 on the linux
+   runners' fonts (measured in CI on PR #330), which no test measures, #271.
 5. **Depth and NDL always visible.** Depth and the no-decompression time are
    on screen and topmost at every size, with any page, panel, notice or warning
    open, and under an overhead the rule of thirds too. A layout short of room
