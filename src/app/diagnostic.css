@@ -1310,29 +1310,35 @@ summary:focus-visible {
    (#163 review). Stacking them means they cannot overlap each other at all,
    rather than being tuned not to.
 
-   The width cap is what keeps the pair clear of the D-pad on the right:
-   12rem and the pad's safe-area inset short of the shell's width, written
-   against the side's, which is 2.5rem narrower. It is the cap from before
-   #168 on purpose, so the dock wraps its cylinders and its rebreather row
-   to the same rows at every width as before; a narrower cap wrapped them
-   to more rows below 344px and 366px wide, and a dock that tall ran into
-   the HUD (Codex round 1 and the pre-review after it on PR #255). The pad
-   is 10rem wide, narrower than the 10.4rem before, so the dock stands no
-   nearer to it than it did. Six cylinders are
+   The width cap is what keeps the pair clear of the D-pad on the right.
+   The side and the pad share their right edge (the gutter and the safe-area
+   inset), and the pad is 10rem wide, so a dock 10.5rem short of the side's
+   width ends 8px left of the pad's first column, the spacing of the #121
+   rule, at every width and inset. Until #328 the cap was 9.5rem: written
+   as 12rem short of the shell's width, it left out the gutter on the
+   dock's own left, so the dock could reach 8px into the pad's columns.
+   Where a row fitted within 16px of that cap it did: cylinder 6 into
+   "Fin left" at 340x640, the bailout to 1.4px of it at 412x915 (#255).
+   The cap now wraps such a row one button earlier: by arithmetic, three
+   cylinders per row need 148px, so below 356px wide six cylinders take
+   three rows of two (at 340x640 that was two rows of three). Whether the
+   taller dock stays 8px clear of the HUD is what the narrow-phone matrix
+   in tests/in-dive-controls.spec.js measures, and "the dock against the
+   D-pad" there the 8px to the pad, from 320 to 412px wide, for every
+   cylinder count and on a rebreather. Six cylinders are
    6*44 + 5*8 = 304px, so at 390px they wrap to three per row instead of
    running underneath the movement buttons — measured, five overlapping
    pairs, and invisible to a check that only compared the cylinder buttons
    with each other.
 
-   tests/in-dive-controls.spec.js asserts no cylinder button overlaps any
-   other control, at 390px and at desktop width, so this stays honest if
-   either side changes size. */
+   tests/in-dive-controls.spec.js also asserts no cylinder button overlaps
+   any other control at desktop width. */
 .wreck-dock {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 0.5rem;
-  max-width: calc(100% - 9.5rem);
+  max-width: calc(100% - 10.5rem);
   pointer-events: auto;
 }
 

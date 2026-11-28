@@ -517,10 +517,13 @@ geometry alone (#262, #288).
    nothing and an open page keeps its room"). New obligation: the 8 px for an
    open page in landscape and on the desktop and for the persistence notice,
    which no test measures yet; and a slice's new panel or page joins the
-   narrow-phone matrix. Open gaps: the dock against the D-pad, #328 (cylinder
-   6 overlaps "Fin left" by 8 px at 340×640, and the bailout stood 1.4 px from
-   it at 412×915 when #255 measured it; `tests/touch-context.spec.js` measures
-   the dock against the pad at 390×844, 360×640 and 1280×720 only); the
+   narrow-phone matrix. The dock against the D-pad, #328: the dock's width
+   cap is 10.5rem short of the side's, so it ends 8 px left of the pad at
+   every width (cylinder 6 overlapped "Fin left" by 8 px at 340×640 under
+   the old 9.5rem cap); enforced by `tests/in-dive-controls.spec.js` ("the
+   dock against the D-pad", every dock button 8 px from every pad button,
+   for two to six cylinders and on a rebreather, at the six portrait sizes
+   of rule 1 and 412×915). Open gaps: the
    instructor panel on a rebreather at 340 to 375 px, 20 to 24 px tall, #271.
    Where both stand under the HUD, an open instructor panel covers the
    hint's last line at 320×568 (win32), which no test measures, #271.
