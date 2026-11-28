@@ -110,6 +110,7 @@ import {
   instructorAvailable,
   instructorPanelShown,
   isInstructorKey,
+  trackDockHeight,
   trackHudHeight,
   syncInstructorPanel,
   type InstructorPanelElements,
@@ -158,7 +159,7 @@ interface HudElements {
   readonly persistence: HTMLElement;
   readonly onboardingHint: HTMLElement;
   readonly instructor: InstructorPanelElements;
-  /** Stops keeping the HUD's height for the instructor panel's place. */
+  /** Stops keeping the HUD's and the dock's heights for the instructor panel's place. */
   readonly stopHudTracking: () => void;
 }
 
@@ -1348,7 +1349,12 @@ function createWreckShell(locale: SupportedLocale): HudElements {
   const side = document.createElement("div");
   side.className = "wreck-side";
   side.append(column, dock);
-  const stopHudTracking = trackHudHeight(hud, shell, persistence);
+  const stopHud = trackHudHeight(hud, shell, persistence);
+  const stopDock = trackDockHeight(dock, shell);
+  const stopHudTracking = () => {
+    stopHud();
+    stopDock();
+  };
 
   // The onboarding hint (#160), where legacy draws its toast. A status
   // region written only when the hint shown changes, so each is announced

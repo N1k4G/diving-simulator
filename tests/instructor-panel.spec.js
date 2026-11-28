@@ -101,11 +101,12 @@ const PIN_FRAMES = () => {
   };
 };
 
-/** The save of a dive under way, taken once its clock has run. */
-async function savedDive(page, mode) {
+/** The save of a dive under way, taken once its clock has run, with `cylinders` on a technical dive. */
+async function savedDive(page, mode, cylinders = 1) {
   await page.goto('/dist/');
   await page.locator('[data-accept-safety]').click();
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
+  for (let i = 1; i < cylinders; i += 1) await page.locator('[data-setup-tank-add]').click();
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await descendTo(page, 1);
@@ -142,7 +143,12 @@ async function hudHeightSettled(page) {
   await page.waitForFunction(() => {
     const side = document.querySelector('.wreck-side');
     const hud = document.querySelector('.wreck-hud');
-    return getComputedStyle(side).getPropertyValue('--wreck-hud-height').trim() === `${hud.offsetHeight}px`;
+    const dock = document.querySelector('.wreck-dock');
+    const style = getComputedStyle(side);
+    return (
+      style.getPropertyValue('--wreck-hud-height').trim() === `${hud.offsetHeight}px` &&
+      style.getPropertyValue('--wreck-dock-height').trim() === `${dock.offsetHeight}px`
+    );
   }, undefined, { polling: 50 });
 }
 
@@ -206,13 +212,15 @@ function layoutProblems() {
 
 // German, at a paused safety stop at 9 m: the HUD at its tallest, with the
 // stop row, and the stop's hint, the longest, beside it (tests/onboarding-hints.spec.js).
-for (const mode of ['rec', 'ccr']) {
-  test.describe(`in German, on a ${mode} dive at a paused safety stop`, () => {
+// Six cylinders on a technical dive wrap the dock to three rows below 356px
+// wide, its tallest on a phone held upright (#328).
+for (const [mode, cylinders] of [['rec', 1], ['ccr', 1], ['tec', 6]]) {
+  test.describe(`in German, on a ${mode} dive${cylinders > 1 ? ` with ${cylinders} cylinders` : ''} at a paused safety stop`, () => {
     test.use({ locale: 'de-DE' });
 
     test('the panel shows legacy\'s values and covers no HUD row, hint or control at any size', async ({ page }) => {
       test.setTimeout(120_000);
-      const saved = await savedDive(page, mode);
+      const saved = await savedDive(page, mode, cylinders);
       const pressureBar = 1.9;
       Object.assign(saved.state, {
         depthM: 9,
@@ -237,7 +245,7 @@ for (const mode of ['rec', 'ccr']) {
       await expect(row(page, 'gas')).toHaveText(mode === 'ccr' ? /^MOD — \| END 9\sm \| N 0\s%$/ : /^MOD 57\sm \| END 9\sm \| N 0\s%$/);
       await expect(panel(page).locator('[data-instructor-row="pressure"] dt')).toHaveText('Umgebungsdruck');
       await expect(page.locator('[data-onboarding-hint]')).toContainText('Sicherheitsstopp');
-      for (const [width, height] of [[844, 390], [667, 375], [390, 844], [360, 640], [1280, 720]]) {
+      for (const [width, height] of [[844, 390], [667, 375], [390, 844], [360, 640], [340, 640], [1280, 720]]) {
         await resizeTo(page, width, height);
         expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
       }

@@ -523,7 +523,11 @@ geometry alone (#262, #288).
    the old 9.5rem cap); enforced by `tests/in-dive-controls.spec.js` ("the
    dock against the D-pad", every dock button 8 px from every pad button,
    for two to six cylinders and on a rebreather, at the six portrait sizes
-   of rule 1 and 412×915). Open gaps: the
+   of rule 1 and 412×915). Six cylinders then take three rows below 356px
+   wide, so on a phone held upright the open instructor panel stops 8 px
+   above the dock as measured (`trackDockHeight`, `--wreck-dock-height`), not
+   only above the pad; enforced by `tests/instructor-panel.spec.js` (a
+   technical dive with six cylinders at 340×640 among its sizes). Open gaps: the
    instructor panel on a rebreather at 340 to 375 px, 20 to 24 px tall, #271.
    Where both stand under the HUD, an open instructor panel covers the
    hint's last line at 320×568 (win32), which no test measures, #271.

@@ -1997,7 +1997,10 @@ summary:focus-visible {
     right: 0;
     left: 0;
     width: auto;
-    max-height: calc(100% - var(--instructor-top) - 7rem);
+    /* Above the D-pad, 6.5rem tall, and above the dock however many rows it
+       wraps to (trackDockHeight): six cylinders take three rows below 356px
+       wide (#328), and the pad's room alone ran the panel 36px under them. */
+    max-height: calc(100% - var(--instructor-top) - max(7rem, var(--wreck-dock-height, 0px) + 0.5rem));
   }
 }
 
