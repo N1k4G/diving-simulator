@@ -1319,11 +1319,13 @@ summary:focus-visible {
    dock's own left, so the dock could reach 8px into the pad's columns.
    Where a row fitted within 16px of that cap it did: cylinder 6 into
    "Fin left" at 340x640, the bailout to 1.4px of it at 412x915 (#255).
-   The cap now wraps such a row one button earlier: by arithmetic, three
-   cylinders per row need 148px, so below 356px wide six cylinders take
-   three rows of two (at 340x640 that was two rows of three). Whether the
-   taller dock stays 8px clear of the HUD is what the narrow-phone matrix
-   in tests/in-dive-controls.spec.js measures, and "the dock against the
+   The cap now wraps such a row one button earlier: three cylinders per
+   row need 148px, so below 356px wide six cylinders take three rows of
+   two (measured at 340x640; that was two rows of three). The rebreather
+   row keeps its rows: its buttons are narrow enough (.wreck-ccr below)
+   that both setpoint buttons share a row at 340px. Whether the dock
+   stays 8px clear of the HUD is what the narrow-phone matrix in
+   tests/in-dive-controls.spec.js measures, and "the dock against the
    D-pad" there the 8px to the pad, from 320 to 412px wide, for every
    cylinder count and on a rebreather. Six cylinders are
    6*44 + 5*8 = 304px, so at 390px they wrap to three per row instead of
@@ -1385,7 +1387,13 @@ summary:focus-visible {
 /* The rebreather row (#163): setpoint down, setpoint up, bailout. Sits where
    the cylinder row sits on an open-circuit dive — the two are never shown
    together, since the model refuses a gas switch while the loop is breathed
-   — and follows the same 44px / 8px rule. */
+   — and follows the same 44px / 8px rule.
+
+   The 0.5rem side padding keeps "SP −" and "SP +" on one row within the
+   dock's cap at 340px wide (132px), also where no Inter is installed and
+   the fallback sans is wider: with 0.75rem they took 59px each on win32,
+   and on the linux runners enough more that the row wrapped to three
+   lines and the dock ran 10.6px into the HUD at 340x640 (#328, PR #330). */
 .wreck-ccr {
   display: flex;
   flex-wrap: wrap;
@@ -1399,7 +1407,7 @@ summary:focus-visible {
 .wreck-ccr button {
   min-width: 2.75rem;
   height: 2.75rem;
-  padding: 0 0.75rem;
+  padding: 0 0.5rem;
   border: 1px solid rgb(168 232 242 / 55%);
   border-radius: 0.6rem;
   color: #e9fbff;

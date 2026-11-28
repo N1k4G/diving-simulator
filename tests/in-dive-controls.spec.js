@@ -466,7 +466,8 @@ test.describe('the dock against the D-pad', () => {
           if (apart < nearest.apart) nearest = { apart: Math.round(apart * 10) / 10, pair: `${a.label} <-> ${b.label}` };
         }
       }
-      return { ...nearest, dock: dock.length, pad: pad.length };
+      const rows = new Set(dock.map((button) => Math.round(button.rect.top))).size;
+      return { ...nearest, dock: dock.length, pad: pad.length, rows };
     });
 
   const CASES = [['tec', 2], ['tec', 3], ['tec', 4], ['tec', 5], ['tec', 6], ['ccr', 0]];
@@ -495,6 +496,10 @@ test.describe('the dock against the D-pad', () => {
         expect.soft(measured.dock, `${label}: dock buttons shown`).toBe(dockButtons);
         expect.soft(measured.pad, `${label}: pad buttons shown`).toBeGreaterThanOrEqual(5);
         expect.soft(measured.apart, `${label}: ${measured.pair}`).toBeGreaterThanOrEqual(8);
+        // The rebreather row keeps its two rows from 340px up, as under the
+        // old cap: a third ran the dock into the HUD at 340x640 on the linux
+        // runners' fonts (the narrow-phone matrix below).
+        if (mode === 'ccr' && width >= 340) expect.soft(measured.rows, `${label}: dock rows`).toBeLessThanOrEqual(2);
       }
     });
   }
