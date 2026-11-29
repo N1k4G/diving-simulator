@@ -74,6 +74,7 @@ import {
   type LocalePreference,
 } from "./i18n/locale-preference";
 import { createLanguageSwitch } from "./language-switch";
+import { loadSafetyAcknowledgement } from "./safety-acknowledgement";
 import { isTurnBeepDue } from "./thirds-turn-beep";
 import {
   isWarningBeepActive,
@@ -261,9 +262,13 @@ const safetyStopPhaseKeys: Record<PresentationSafetyStop["phase"], DiveComputerK
 };
 
 /**
- * Resolves once the safety gate is up. The stored language choice is read
- * first, so the gate opens in it; the save is read as the gate is accepted,
- * and awaited before the setup screen, and so before any dive, is built.
+ * Resolves once the safety gate, or the setup screen, is up. The stored
+ * language choice and the safety acknowledgement (#305) are read first, so
+ * the first screen opens in the language and is the right one. With the
+ * current safety text accepted at an earlier load, the save is read at once
+ * and the setup screen opens without the gate; otherwise the save is read as
+ * the gate is accepted. Either way it is awaited before the setup screen, and
+ * so before any dive, is built.
  */
 export async function renderWreckApplication(
   root: HTMLElement,
@@ -279,10 +284,19 @@ export async function renderWreckApplication(
     repository: new LocalSaveRepository(store, { legacySeed: drawDiveSeed }),
     persistence: new PersistenceStatus(),
   };
+  const acknowledgement = await loadSafetyAcknowledgement(store);
   // The stored choice, else the browser's, unless the caller names one. The
   // gate's language switch (#169) changes it, and the setup screen takes it.
   let locale = requestedLocale ?? initialLocale(services.localePreference);
   applyDocumentLocale(locale);
+
+  // Accepted at an earlier load, this text's version: the gate is not shown
+  // again, and the setup screen opens as it does after Accept, focused as
+  // then (#311). The text stays reachable from it (showSafetyReview).
+  if (acknowledgement.acknowledged()) {
+    showSetupScreen(services, root, locale, undefined, await loadSavedDive(services));
+    return;
+  }
 
   let accepted = false;
   const mount = (methodologyOpen: boolean): HTMLElement => {
@@ -305,6 +319,8 @@ export async function renderWreckApplication(
         for (const control of gate.querySelectorAll("button")) {
           control.disabled = true;
         }
+        // Kept for the next load, through the store before the save's read.
+        acknowledgement.accept();
         void loadSavedDive(services).then((saved) =>
           showSetupScreen(services, root, locale, undefined, saved),
         );

@@ -1,6 +1,8 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
 const {
   descendTo,
+  expectSetupWithoutGate,
+  openWithClearedStorage,
   resumeSavedDive,
   resumeSavedDiveAndWaitForCanvas,
   startDive,
@@ -127,8 +129,7 @@ test('production starts the Pixi wreck shell with semantic HUD and controls', as
 // legacy's 'surface' state, src/game-loop.js updateSurface() and the
 // "Press S to vent & descend" prompt of src/renderer.js drawSurface().
 test('the dive starts at the surface and begins on S', async ({ page }) => {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
 
   const prompt = page.locator('[data-surface-prompt]');
@@ -183,8 +184,7 @@ test('a dive completed at the surface leaves no save, and the next start is a ne
       }
     };
   });
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
   await descendTo(page, 1);
   const saved = await page
@@ -208,6 +208,8 @@ test('a dive completed at the surface leaves no save, and the next start is a ne
     (value) => window.localStorage.setItem('diving-simulator.save-game', value),
     JSON.stringify(saved),
   );
+  // Read as the page opens, on the setup screen without the gate (#305).
+  await page.reload();
   await resumeSavedDiveAndWaitForCanvas(page);
 
   await page.waitForFunction(
@@ -230,7 +232,12 @@ test('a dive completed at the surface leaves no save, and the next start is a ne
   await page.reload();
   expect(await page.evaluate(() => window.localStorage.getItem('diving-simulator.save-game'))).toBeNull();
 
-  await startDiveAndWaitForCanvas(page);
+  // The gate was accepted before the first dive, so the load opens on the
+  // setup (#305), with no dive to resume.
+  await expectSetupWithoutGate(page);
+  await expect(page.locator('[data-resume-banner]')).toHaveCount(0);
+  await page.locator('[data-start-dive]').click();
+  await page.locator('[data-renderer=pixi] canvas').waitFor();
   await expect(page.locator('[data-surface-prompt]')).toBeVisible();
   await expect(page.locator('.wreck-hud [data-hud-metric="time"] dd')).toHaveText('0 sec');
 });
@@ -239,8 +246,7 @@ test.describe('surface start by touch', () => {
   test.use(MOBILE_VIEWPORT);
 
   test('the prompt stays on a narrow layout, and the ↓ button begins the dive', async ({ page }) => {
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await startDiveAndWaitForCanvas(page);
     const prompt = page.locator('[data-surface-prompt]');
     await expect(prompt).toBeVisible();
@@ -436,6 +442,11 @@ test('the same input trace drives equivalent legacy and Pixi control semantics',
   );
 });
 
+/**
+ * Changes the save on the setup screen and reloads, as the save is read as
+ * the page opens: the gate was accepted earlier in this context, so the load
+ * opens on the setup screen without it (#305).
+ */
 async function mutateSavedState(page, variant) {
   await page.evaluate(selectedVariant => {
     const key = 'diving-simulator.save-game';
@@ -461,6 +472,7 @@ async function mutateSavedState(page, variant) {
     }
     localStorage.setItem(key, JSON.stringify(save));
   }, variant);
+  await page.reload();
 }
 
 async function replayInputTrace(page, trace) {

@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { beginDescent, descendTo, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { beginDescent, descendTo, expectSetupWithoutGate, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // Legacy's instructor panel (#46), "PHYSICS LIVE" on L, in the migration
 // client (#160): toggled by L or its button while diving, hidden under the
@@ -127,7 +127,10 @@ async function resume(page, saved, { live = false, hints = true } = {}) {
     if (quiet) window.localStorage.setItem('diveSim_hintsDone', '1');
     else window.localStorage.setItem('diveSim_hint_bcd', '1');
   }, [SAVE_KEY, JSON.stringify(saved), !hints]);
-  await page.locator('[data-accept-safety]').click();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   if (!live) await page.evaluate(() => window.__stepFrames(10));
@@ -494,7 +497,10 @@ test('a training drill hides the panel and its button and takes no L, and the pa
     window.localStorage.setItem(key, value);
     window.localStorage.setItem('diveSim_hintsDone', '1');
   }, [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-setup-drills]').click();
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -566,8 +572,11 @@ test('TC-46-DEFAULT-OFF: a new dive keeps the panel on, as legacy\'s resetDive()
   await expect(panel(page)).toBeVisible();
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
 
+  // The gate was accepted before the first dive, so the load opens on the setup (#305).
   await page.reload();
-  await startDiveAndWaitForCanvas(page);
+  await expectSetupWithoutGate(page);
+  await page.locator('[data-start-dive]').click();
+  await page.locator('[data-renderer=pixi] canvas').waitFor();
   await descendTo(page, 1);
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(panel(page)).toBeHidden();

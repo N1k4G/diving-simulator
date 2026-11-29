@@ -2,6 +2,7 @@ const { expect, test } = require('./helpers/pinned-seed.cjs');
 const {
   beginDescent,
   descendTo,
+  openWithClearedStorage,
   startDiveAndWaitForCanvas,
   startDiveByTouch,
 } = require('./helpers/start-dive.cjs');
@@ -123,8 +124,7 @@ async function holdAscendThen(page, release, { liftAfter = false } = {}) {
 }
 
 async function startDiveBelow(page, depthM) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
   await descendTo(page, depthM);
 }
@@ -270,8 +270,7 @@ test.describe(`phone, portrait ${PORTRAIT.width}x${PORTRAIT.height}`, () => {
 
   test('smoke: mobile click-through — start, descend, D-pad, no stuck input', { tag: '@chromium-only' }, async ({ page }) => {
     const consoleErrors = collectConsoleErrors(page);
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await startDiveByTouch(page);
     await page.locator('[data-renderer=pixi] canvas').waitFor();
 

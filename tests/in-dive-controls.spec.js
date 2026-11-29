@@ -3,6 +3,8 @@ const {
   acceptSafetyGate,
   beginDescent,
   descendTo,
+  expectSetupWithoutGate,
+  openWithClearedStorage,
   startDiveByKeyboard,
   startDiveByTouch,
 } = require('./helpers/start-dive.cjs');
@@ -48,8 +50,7 @@ async function configureTwoCylinderTec(page) {
 }
 
 async function startTwoCylinderDive(page) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await configureTwoCylinderTec(page);
   await page.locator('[data-start-dive]').click();
@@ -62,8 +63,7 @@ async function startTwoCylinderDive(page) {
 }
 
 async function startThreeCylinderDive(page) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
   await page.locator('[data-setup-option=tec]').evaluate((el) => el.blur());
@@ -163,8 +163,7 @@ test('an empty cylinder is offered but cannot be breathed', async ({ page }) => 
   // (applyGasSwitchIntent), matching legacy's `tanks[i].gasRemaining > 0`.
   // The button stays visible and says why through its disabled state rather
   // than vanishing, so the cylinder does not silently disappear mid-dive.
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
   await page.locator('[data-setup-option=tec]').evaluate((el) => el.blur());
@@ -181,7 +180,10 @@ test('an empty cylinder is offered but cannot be breathed', async ({ page }) => 
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
 
@@ -212,7 +214,10 @@ test('a failed two-cylinder dive ends on the game-over screen', async ({ page })
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   // A failed dive now ends on the game-over screen (#159), which replaces the
   // dive view on its first frame, so there is no canvas left to wait for.
@@ -234,8 +239,7 @@ test('the dive clock runs three times faster than real time, as legacy', async (
   // poll runs on the same animation frames, so a slow frame is capped in
   // both and the ratio is 3 up to a frame at either end (#196 pre-review:
   // uncapped wall time only bounded it from below).
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -278,8 +282,7 @@ test('the dive clock runs three times faster than real time, as legacy', async (
 test('a single-cylinder dive shows no cylinder row', async ({ page }) => {
   // Nothing to switch between. Legacy shows the slots only where the mode
   // has more than one cylinder.
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveByKeyboard(page);
   await page.locator('[data-renderer=pixi] canvas').waitFor();
 
@@ -290,8 +293,7 @@ test('a closed-circuit dive shows no cylinder row', async ({ page }) => {
   // CCR breathes a loop, and applyGasSwitchIntent refuses a gas switch
   // outright while ccr is set. Offering the control would be offering
   // something the model will not do.
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=ccr]').check();
   await expect(page.locator('[data-setup-stepper=setpoint]')).toBeVisible();
@@ -343,8 +345,7 @@ async function expectNoOverlapWithOtherControls(
 }
 
 async function startSixCylinderDive(page, acceptGate = acceptSafetyGate) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
   for (let i = 0; i < 5; i += 1) {
@@ -369,8 +370,7 @@ test.describe('mobile viewport', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('a cylinder can be chosen by touch alone', async ({ page }) => {
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await startDiveByTouch(page, async (target) => {
       await target.locator('[data-setup-group=mode] [data-setup-option=tec]').tap();
       await target.locator('[data-setup-tank-add]').tap();
@@ -477,8 +477,7 @@ test.describe('the dock against the D-pad', () => {
       if (mode === 'ccr') {
         await startCcrDive(page);
       } else {
-        await page.goto('/dist/');
-        await page.evaluate(() => window.localStorage.clear());
+        await openWithClearedStorage(page);
         await acceptSafetyGate(page);
         await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
         for (let i = 1; i < cylinders; i += 1) await page.locator('[data-setup-tank-add]').click();
@@ -523,8 +522,7 @@ test.describe('cylinder readout', () => {
   test('a closed-circuit dive shows the loop, not a cylinder', async ({ page }) => {
     // tanks[0] exists on a CCR dive only because the codec requires one; it
     // is not being breathed and must not be named as if it were.
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await acceptSafetyGate(page);
     await page.locator('[data-setup-group=mode] [data-setup-option=ccr]').check();
     await expect(page.locator('[data-setup-stepper=setpoint]')).toBeVisible();
@@ -541,8 +539,7 @@ test.describe('cylinder readout', () => {
     // (breathingSourceForState), and a save can resume in that state. The
     // row used to say "Rebreather loop" for any CCR dive (#163 review
     // round 1); the loop is exactly what a bailed-out diver is not on.
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await acceptSafetyGate(page);
     await page.locator('[data-setup-group=mode] [data-setup-option=ccr]').check();
     await expect(page.locator('[data-setup-stepper=setpoint]')).toBeVisible();
@@ -559,7 +556,10 @@ test.describe('cylinder readout', () => {
       ([key, value]) => window.localStorage.setItem(key, value),
       [SAVE_KEY, JSON.stringify(saved)],
     );
-    await acceptSafetyGate(page);
+    // Read as the page opens, on the setup screen without the gate,
+    // accepted earlier in this context (#305).
+    await page.reload();
+    await expectSetupWithoutGate(page);
     await page.locator('[data-resume-continue]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();
 
@@ -573,8 +573,7 @@ test.describe('cylinder readout', () => {
 // definition of done adds is that the two must reach the same state, which
 // nothing asserted for the keyboard path.
 test('the torch key and the torch button reach the same state', async ({ page }) => {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveByKeyboard(page);
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   // The torch works only while diving (#223 Codex round 1).
@@ -615,8 +614,7 @@ const DECO_STOPS = Object.freeze({
  * test does, so the payload has whatever shape the codec currently requires.
  */
 async function startDiveAtDecoStop(page, configure, stop = DECO_STOPS.midWater) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   if (configure) await configure(page);
   await page.locator('[data-start-dive]').click();
@@ -636,7 +634,10 @@ async function startDiveAtDecoStop(page, configure, stop = DECO_STOPS.midWater) 
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   // Offered from the first frame: the ceiling is computed from the model's
@@ -656,8 +657,7 @@ test.describe('fast-forward', () => {
     // shown and F is left to whoever else wants
     // it rather than claimed and discarded (the #163 review's rule for the
     // digit keys, applied here too).
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await startDiveByKeyboard(page);
     await page.locator('[data-renderer=pixi] canvas').waitFor();
 
@@ -835,8 +835,7 @@ test.describe('fast-forward', () => {
  * spec that reads the cylinders as configured stays at the surface.
  */
 async function startCcrDive(page, { descend = true } = {}) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=ccr]').check();
   await expect(page.locator('[data-setup-stepper=setpoint]')).toBeVisible();
@@ -861,7 +860,10 @@ async function resumeCcrDiveWith(page, mutate) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   // A failed state ends on the game-over screen (#159) instead of the canvas.
   await page.locator('[data-renderer=pixi] canvas, [data-game-over]').first().waitFor();
@@ -968,8 +970,7 @@ test.describe('rebreather controls', () => {
   });
 
   test('open circuit shows neither the rows nor the controls, and leaves the keys alone', async ({ page }) => {
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await startDiveByKeyboard(page);
     await page.locator('[data-renderer=pixi] canvas').waitFor();
     await beginDescent(page);
@@ -1241,8 +1242,7 @@ const gasInfoToggle = (page) => page.locator('[data-gas-info-toggle]');
 const gasInfoHeading = (page) => gasInfoPanel(page).locator('h2');
 
 async function startFourCylinderDive(page) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
   for (let i = 0; i < 3; i += 1) {
@@ -1257,8 +1257,7 @@ async function startFourCylinderDive(page) {
 test.describe('gas information', () => {
   test('a recreational dive has none, and leaves I alone', async ({ page }) => {
     // Legacy: `isAdvanced() || diveMode === 'ccr'`.
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await startDiveByKeyboard(page);
     await page.locator('[data-renderer=pixi] canvas').waitFor();
 
@@ -1308,8 +1307,7 @@ test.describe('gas information', () => {
     // #185 review: counting cylinders read the default technical setup as
     // recreational. The mode now comes from the setup, and from the save on
     // a resume.
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await acceptSafetyGate(page);
     await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
     await page.locator('[data-start-dive]').click();
@@ -1328,8 +1326,9 @@ test.describe('gas information', () => {
 
     // Resume: the setup screen the reload draws says recreational, the save
     // says technical, and the save wins, as it does for the gradient factors.
+    // The gate was accepted before the dive, so the load opens on the setup (#305).
     await page.reload();
-    await acceptSafetyGate(page);
+    await expectSetupWithoutGate(page);
     await page.locator('[data-resume-continue]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();
     await expect(gasInfoToggle(page)).toBeVisible();
@@ -1349,7 +1348,10 @@ test.describe('gas information', () => {
       ([key, value]) => window.localStorage.setItem(key, value),
       [SAVE_KEY, JSON.stringify(saved)],
     );
-    await acceptSafetyGate(page);
+    // Read as the page opens, on the setup screen without the gate,
+    // accepted earlier in this context (#305).
+    await page.reload();
+    await expectSetupWithoutGate(page);
     await page.locator('[data-resume-continue]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();
     // I reads the dive's first frame, which the canvas can come before: the
@@ -1472,8 +1474,7 @@ test.describe('gas information', () => {
    * overhead, as tests/hud-readouts.spec.js enters it (#240).
    */
   async function resumeGermanAtPausedStop(page, mode, stop = 'safety') {
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await page.locator('[data-accept-safety]').click();
     await page.locator('.setup-screen').waitFor();
     await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
@@ -1521,8 +1522,10 @@ test.describe('gas information', () => {
       window.localStorage.setItem(key, value);
       window.localStorage.setItem('diveSim_hintsDone', '1');
     }, [SAVE_KEY, JSON.stringify(saved)]);
-    await page.locator('[data-accept-safety]').click();
-    await page.locator('.setup-screen').waitFor();
+    // Read as the page opens, on the setup screen without the gate,
+    // accepted earlier in this context (#305).
+    await page.reload();
+    await expectSetupWithoutGate(page);
     await page.locator('[data-resume-continue]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();
     if (stop === 'hold') {

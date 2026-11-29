@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { descendTo, openWithClearedStorage, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // Viewport hardening (#137 A7): the page reaches under the system bars
 // (viewport-fit=cover), so every control must stand inside the safe-area
@@ -23,8 +23,7 @@ const VIEWPORTS = [
 ];
 
 async function startDive(page, mode) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page, mode === undefined ? undefined : async (p) => {
     await p.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   });

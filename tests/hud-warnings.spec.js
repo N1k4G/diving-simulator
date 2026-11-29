@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo } = require('./helpers/start-dive.cjs');
+const { descendTo, expectSetupWithoutGate } = require('./helpers/start-dive.cjs');
 
 // Legacy's last three dive-computer banners (#228, src/renderer.js
 // drawDiveComputer, the highestWarn chain): above the ceiling, low NDL and
@@ -30,8 +30,13 @@ async function resumeWith(page, mutate) {
     if (step === 'first') {
       await page.evaluate(() => window.localStorage.clear());
     }
-    await page.locator('[data-accept-safety]').click();
-    await page.locator('.setup-screen').waitFor();
+    if (step === 'first') {
+      await page.locator('[data-accept-safety]').click();
+      await page.locator('.setup-screen').waitFor();
+    } else {
+      // Accepted in the first step, so this load opens on the setup (#305).
+      await expectSetupWithoutGate(page);
+    }
     await page.locator(step === 'first' ? '[data-start-dive]' : '[data-resume-continue]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();
     if (step === 'resume') {

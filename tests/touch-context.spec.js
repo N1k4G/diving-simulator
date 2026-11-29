@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate, descendTo } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, descendTo, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 // The touch context group (#168 PR 2): legacy's touch-dive group
 // (src/touch.js, src/diving-simulator.html #touch-dive) — the cylinders, gas
@@ -100,8 +100,7 @@ async function pressWithThumbOnPad(page, control) {
 }
 
 async function setUpDive(page, mode, tanksToAdd = 0) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   for (let i = 0; i < tanksToAdd; i += 1) await page.locator('[data-setup-tank-add]').click();
@@ -129,8 +128,10 @@ async function resumeAtSafetyStop(page, mode, tanksToAdd = 0) {
   });
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
-  await page.locator('.setup-screen').waitFor();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await expect(fastForward(page)).toBeVisible();

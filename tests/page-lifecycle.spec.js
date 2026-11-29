@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { descendTo, openWithClearedStorage, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // The page in the background (#137 A5, A9). On a phone a page sent to the
 // background may be discarded without a pagehide, so the dive is saved as it
@@ -186,8 +186,7 @@ test('a dive that finishes loading behind another tab starts in the background: 
   const errors = collectConsoleErrors(page);
   await page.addInitScript(recordWakeLock);
   await page.addInitScript(recordAudioContexts);
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await page.locator('[data-accept-safety]').click();
   await page.locator('.setup-screen').waitFor();
   // Hidden before Start is pressed, so the renderer's import and the dive's

@@ -1,5 +1,5 @@
 const { expect, test, PINNED_DIVE_SEED } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 // The shark in the migration client (#219 part 2): each dive draws its own
 // seed at its start and keeps it in the save, and the controller hands the
@@ -38,8 +38,7 @@ const saveWithSharkPassed = (page) =>
 
 /** Starts a fresh dive and returns its first save, written at the surface. */
 async function firstSave(page) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -65,7 +64,10 @@ async function resumeWithSharkClosing(page, randomState) {
   };
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
 }
 
@@ -95,7 +97,10 @@ test('the scene draws the shark while one swims, and only then', async ({ page }
     saved.state.shark = { timerS: 60, encounter };
     await page.goto('/dist/');
     await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-    await acceptSafetyGate(page);
+    // Read as the page opens, on the setup screen without the gate,
+    // accepted earlier in this context (#305).
+    await page.reload();
+    await expectSetupWithoutGate(page);
     await page.locator('[data-resume-continue]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();
     await page.evaluate(() => window.__stepFrames(30));

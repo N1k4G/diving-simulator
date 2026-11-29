@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo } = require('./helpers/start-dive.cjs');
+const { descendTo, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 /** The safety gate in either language: the shared helper names its English button. */
 async function acceptSafetyGate(page) {
@@ -84,8 +84,7 @@ function completeAtSurface(state) {
 
 /** Starts a dive, turns its save into one completed at the surface, and resumes it. */
 async function resumeCompletedDive(page, { configure, editState } = {}) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   if (configure) await configure(page);
   await page.locator('[data-start-dive]').click();
@@ -100,7 +99,10 @@ async function resumeCompletedDive(page, { configure, editState } = {}) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-post-dive]').waitFor();
   return saved;
@@ -354,8 +356,7 @@ test('the tissue bars draw each compartment\'s load against its M-value at the s
  * it surfaces with.
  */
 async function surfaceLiveDive(page, safetyStop) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -375,7 +376,10 @@ async function surfaceLiveDive(page, safetyStop) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   // The dive itself first: it is resumed under way, not debriefed.
   await page.locator('[data-renderer=pixi] canvas').waitFor();

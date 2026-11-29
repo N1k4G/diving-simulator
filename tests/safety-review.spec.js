@@ -6,6 +6,10 @@ const { beginDescent } = require('./helpers/start-dive.cjs');
 // screen with Back in place of Accept. docs/decisions.md, the #305 row.
 
 const { translate } = require('../src/app/i18n/catalog.ts');
+const {
+  SAFETY_ACKNOWLEDGEMENT_STORAGE_KEY: ACK_KEY,
+  SAFETY_TEXT_VERSION,
+} = require('../src/app/safety-acknowledgement.ts');
 
 const LOCALE_KEY = 'diving-simulator.locale';
 const SAVE_KEY = 'diving-simulator.save-game';
@@ -109,6 +113,8 @@ test.describe('the safety text after the gate', () => {
     await expect(page.locator('[data-setup-group=mode] [data-setup-option=tec]')).toBeChecked();
     await expect(page.locator('[data-setup-value=oxygen]')).toHaveText(oxygen);
     await expect(page.locator('[data-setup-drills]')).toHaveAttribute('aria-pressed', 'true');
+    // The review stores nothing but the language: the acknowledgement stands.
+    expect(await stored(page, ACK_KEY)).toBe(String(SAFETY_TEXT_VERSION));
 
     // The setup's keys work again, and only on it.
     await page.keyboard.press('m');
@@ -122,7 +128,7 @@ test.describe('the safety text after the gate', () => {
     await acceptGate(page);
     await leaveASavedDive(page);
     await page.reload();
-    await acceptGate(page);
+    await setupScreen(page).waitFor();
     await expect(page.locator('[data-resume-banner]')).toHaveCount(1);
 
     await safetyButton(page).focus();
@@ -168,7 +174,6 @@ test.describe('the safety text after the gate', () => {
     await acceptGate(page);
     await leaveASavedDive(page);
     await page.reload();
-    await acceptGate(page);
     await page.locator('[data-resume-discard]').click();
     await expect(page.locator('[data-resume-banner]')).toHaveCount(0);
     await safetyButton(page).click();

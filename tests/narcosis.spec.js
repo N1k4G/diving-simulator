@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate, resumeSavedDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, openWithClearedStorage, resumeSavedDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // Narcosis on the view (#220): the tunnel vision above index 0.15 and the
 // wobble above 0.25, neither below, the wobble not under
@@ -44,8 +44,7 @@ const PIN_FRAMES = () => {
 
 /** The surface save of a fresh dive, on the platform's clock. */
 async function firstSave(page) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -75,6 +74,8 @@ async function resumeAt(page, saved, narcosisIndex) {
   };
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify({ ...saved, state })]);
+  // Read as the page opens, on the setup screen without the gate (#305).
+  await page.reload();
   // Start begins a new dive since #191; the save is resumed from the banner.
   await resumeSavedDiveAndWaitForCanvas(page);
 }

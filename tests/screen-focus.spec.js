@@ -3,6 +3,7 @@ const {
   acceptSafetyGate,
   beginDescent,
   descendTo,
+  expectSetupWithoutGate,
   startDive,
   startDiveByKeyboard,
 } = require('./helpers/start-dive.cjs');
@@ -14,6 +15,7 @@ const {
 // table, the #311 row.
 
 const SAVE_KEY = 'diving-simulator.save-game';
+const ACK_KEY = 'diving-simulator.safety-acknowledged';
 
 const LIVE = [
   '[aria-live]:not([aria-live="off"])',
@@ -63,8 +65,18 @@ test('with a saved dive on offer, focus goes to its line and Tab reaches Resume 
     return raw !== null && JSON.parse(raw).state.elapsedTimeS > 0;
   }, SAVE_KEY);
 
+  // The gate again, as a new safety text would bring it back (#305): after
+  // Accept, the banner's line.
+  await page.evaluate((key) => window.localStorage.removeItem(key), ACK_KEY);
   await page.reload();
   await acceptSafetyGate(page);
+  await expect(page.locator('#resume-banner-text')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-resume-continue]')).toBeFocused();
+
+  // Accepted, the next load opens on the setup screen, focused the same way.
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await expect(page.locator('#resume-banner-text')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-resume-continue]')).toBeFocused();
@@ -301,10 +313,10 @@ test.describe('at 320x568, by keyboard', () => {
         ([key, value]) => window.localStorage.setItem(key, value),
         [SAVE_KEY, JSON.stringify(saved)],
       );
+      // The gate was accepted as the dive began, so the load opens on the
+      // setup screen without it (#305), focused as after Accept.
       await page.reload();
-      await page.locator('[data-accept-safety]').focus();
-      await page.keyboard.press('Enter');
-      await page.locator('.setup-screen').waitFor();
+      await expectSetupWithoutGate(page);
       await expect(page.locator('#resume-banner-text')).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(page.locator('[data-resume-continue]')).toBeFocused();

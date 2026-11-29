@@ -1,6 +1,7 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
 const {
   descendTo,
+  openWithClearedStorage,
   resumeSavedDive,
   startDiveAndWaitForCanvas,
 } = require('./helpers/start-dive.cjs');
@@ -74,8 +75,7 @@ const watchDangerChevrons = (page) =>
  * dive picks up at the route's start, in open water off the bow.
  */
 async function resumeWith(page, mutate) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
   await descendTo(page, 1);
   const saved = await page
@@ -91,13 +91,14 @@ async function resumeWith(page, mutate) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
+  // Read as the page opens, on the setup screen without the gate (#305).
+  await page.reload();
   await resumeSavedDive(page);
   await page.locator('[data-renderer=pixi] canvas').waitFor();
 }
 
 test('the ascent rate points down while the diver sinks', async ({ page }) => {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
   await expect(hudValue(page, 'ascentRate')).toHaveText('0 m/min');
   await descendTo(page, 3);
@@ -144,8 +145,7 @@ for (const [width, height] of [[960, 540], [844, 390], [390, 844]]) {
     test.use({ viewport: { width, height } });
 
     test('the chevrons leave the ascent-rate row as high as without them, clear of every row', async ({ page }) => {
-      await page.goto('/dist/');
-      await page.evaluate(() => window.localStorage.clear());
+      await openWithClearedStorage(page);
       await startDiveAndWaitForCanvas(page);
       await expect(hudValue(page, 'ascentRate')).toHaveText('0 m/min');
 

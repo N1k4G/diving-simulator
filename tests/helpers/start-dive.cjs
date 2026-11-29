@@ -40,14 +40,38 @@ async function startDiveAndWaitForCanvas(page, configure) {
 }
 
 /**
- * Accepts the gate and resumes the saved dive from the setup screen's
- * banner (#191). Start begins a new dive since then, so a spec that wants
- * the save says so. The gate by its data attribute: some callers run in
- * German.
+ * Opens the page on cleared storage, loaded again after the clear, so the
+ * safety gate is up as on a first visit: Accept is kept (#305), and the load
+ * before the clear may already have skipped it.
+ */
+async function openWithClearedStorage(page) {
+  await page.goto('/dist/');
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+}
+
+/**
+ * A load after the gate was accepted in this browser context opens on the
+ * setup screen, without the gate (#305). Asserted, not clicked through: a
+ * gate shown again, or one never stored, fails here rather than passing
+ * either way. The save is read as such a load opens, so a spec that writes
+ * one writes it before the load.
+ */
+async function expectSetupWithoutGate(page) {
+  await page.locator('.setup-screen, [data-accept-safety]').first().waitFor();
+  if ((await page.locator('[data-accept-safety]').count()) !== 0) {
+    throw new Error('the safety gate was shown again after it was accepted (#305)');
+  }
+  await page.locator('.setup-screen').waitFor();
+}
+
+/**
+ * Resumes the saved dive from the setup screen's banner (#191), on a load
+ * after the gate was accepted in this context (expectSetupWithoutGate).
+ * Start begins a new dive since #191, so a spec that wants the save says so.
  */
 async function resumeSavedDive(page) {
-  await page.locator('[data-accept-safety]').click();
-  await page.locator('.setup-screen').waitFor();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
 }
 
@@ -136,6 +160,8 @@ module.exports = {
   acceptSafetyGateByTouch,
   beginDescent,
   descendTo,
+  expectSetupWithoutGate,
+  openWithClearedStorage,
   resumeSavedDive,
   resumeSavedDiveAndWaitForCanvas,
   startDive,

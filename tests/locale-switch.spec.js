@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { beginDescent } = require('./helpers/start-dive.cjs');
+const { beginDescent, expectSetupWithoutGate } = require('./helpers/start-dive.cjs');
 
 // The language switch (#169). Legacy offers it on its gas setup alone, as a
 // button that names the other language in that language, "Sprache" or
@@ -16,6 +16,7 @@ const { translate } = require('../src/app/i18n/catalog.ts');
 
 const LOCALE_KEY = 'diving-simulator.locale';
 const SAVE_KEY = 'diving-simulator.save-game';
+const ACK_KEY = 'diving-simulator.safety-acknowledged';
 
 const switchButton = (page) => page.locator('[data-setup-locale]');
 const gateSwitch = (page) => page.locator('[data-safety-locale]');
@@ -144,7 +145,13 @@ test.describe('the language switch on the setup screen', () => {
     await expect(switchButton(page)).toHaveCount(0);
     await noReload();
 
-    // The next load opens in German, from the gate on, over the browser's English.
+    // The next load opens in German, over the browser's English: on the
+    // setup screen, the gate accepted (#305), and on the gate where it asks
+    // again, as a new safety text makes it.
+    await page.reload();
+    await expectSetupWithoutGate(page);
+    await expectSetupIn(page, 'de');
+    await page.evaluate((key) => window.localStorage.removeItem(key), ACK_KEY);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     await expect(page.locator('#safety-heading')).toHaveText(translate('de', 'wreck.safety.heading'));
@@ -156,6 +163,10 @@ test.describe('the language switch on the setup screen', () => {
     await switchButton(page).click();
     await expectSetupIn(page, 'en');
     expect(await storedLocale(page)).toBe('en');
+    await page.reload();
+    await expectSetupWithoutGate(page);
+    await expectSetupIn(page, 'en');
+    await page.evaluate((key) => window.localStorage.removeItem(key), ACK_KEY);
     await page.reload();
     await expect(page.locator('#safety-heading')).toHaveText(translate('en', 'wreck.safety.heading'));
   });
@@ -172,8 +183,9 @@ test.describe('the language switch on the setup screen', () => {
       return raw !== null && JSON.parse(raw).state.elapsedTimeS > 0;
     }, SAVE_KEY, { timeout: 60_000 });
 
+    // The gate was accepted before the dive, so the load opens on the setup (#305).
     await page.reload();
-    await acceptGate(page);
+    await expectSetupWithoutGate(page);
     const banner = page.locator('[data-resume-banner]');
     await expect(banner.locator('.resume-banner-text')).toHaveText(translate('en', 'setup.resume.text'));
     const noReload = await watchForReload(page);
@@ -235,7 +247,13 @@ test.describe('the language switch on the safety gate', () => {
     await expect(page.locator('[data-surface-prompt]')).toHaveText(translate('de', 'wreck.controls.surfaceDescend'));
     await noReload();
 
-    // Kept across a reload, over the browser's English, from the gate on.
+    // Kept across a reload, over the browser's English: on the setup screen,
+    // the gate accepted (#305), and from the gate on where it asks again, as
+    // a new safety text makes it.
+    await page.reload();
+    await expectSetupWithoutGate(page);
+    await expectSetupIn(page, 'de');
+    await page.evaluate((key) => window.localStorage.removeItem(key), ACK_KEY);
     await page.reload();
     await expectGateIn(page, 'de');
     await acceptGate(page);
