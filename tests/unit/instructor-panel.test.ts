@@ -247,7 +247,7 @@ describe("TC-46-STRINGS-EN-DE: the panel's words are legacy's STRINGS.instructor
 
 // #271: on a wide screen the panel stands at the stage's right, which the
 // diver never reaches while the camera leads it freely: its body ends at
-// 0.659 of the stage facing right and at 0.675 facing left. Near the route's
+// 0.383 of the stage facing right and at 0.675 facing left. Near the route's
 // far end, x 200 (src/sites/wreck-site.ts), the camera's focus is held at
 // 181 m and the diver drifts right, so there the panel stands at the left.
 describe("which side of a wide stage the instructor panel stands on (#271)", () => {
