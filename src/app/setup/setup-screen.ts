@@ -35,6 +35,7 @@ import {
 } from "../i18n/catalog";
 import { formatGasFraction, formatPressure } from "../i18n/formatters";
 import { nextLocale } from "../i18n/locale-preference";
+import { keepFocusInView } from "../focus-in-view";
 import { createLanguageSwitch } from "../language-switch";
 import { DEFAULT_DILUENT_CYLINDER_PRESSURE_BAR } from "../../core/dive-state";
 import {
@@ -184,6 +185,9 @@ export function renderSetupScreen(
   const shell = document.createElement("section");
   shell.className = "setup-screen";
   shell.setAttribute("aria-labelledby", "setup-heading");
+  // The panel scrolls on a short screen, and Firefox leaves a control it
+  // focuses partly under its edge (#317).
+  keepFocusInView(shell);
   root.replaceChildren(shell);
 
   const update = (next: DiveSetup): void => {

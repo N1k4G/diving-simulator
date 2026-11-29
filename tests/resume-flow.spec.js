@@ -240,8 +240,7 @@ test('an emptied diluent cylinder is shown on the retry\'s setup, as legacy\'s g
 test.describe('on a small landscape phone', () => {
   test.use({ viewport: { width: 667, height: 375 } });
 
-  test('keyboard focus is never hidden behind the banner (WCAG 2.2 SC 2.4.11)', async ({ page, browserName }) => {
-    test.fixme(browserName === 'firefox', 'Firefox leaves a focused preset partly clipped by the panel (#317)');
+  test('keyboard focus is never hidden behind the banner (WCAG 2.2 SC 2.4.11)', async ({ page }) => {
     await seed(page, await technicalSave(page));
     await acceptSafetyGate(page);
     await page.locator('[data-start-dive]').focus();
@@ -249,6 +248,9 @@ test.describe('on a small landscape phone', () => {
     // Shift+Tab back from Start to Resume: each focused control lies inside
     // the panel's visible box and clear of the banner's.
     for (let step = 0; step < 40; step += 1) {
+      // The panel finishes scrolling a focused control into view two frames
+      // after the focus (#317), so the geometry is read after a third.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
       const geometry = await page.evaluate(() => {
         const focused = document.activeElement;
         const rect = (el) => {
