@@ -295,8 +295,7 @@ test('by keyboard, on a rebreather: the co2 drill fails the scrubber, bailing ou
 test.describe('by touch, in German, on a phone', () => {
   test.use({ locale: 'de-DE', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('the toggle and the options are 44 px targets 8 px apart, a tap picks, a tap outside ends the debriefing', async ({ page, browserName }) => {
-    test.fixme(browserName === 'firefox', 'the role lookup of the drill dialog crashes the page in a touch context (#332)');
+  test('the toggle and the options are 44 px targets 8 px apart, a tap picks, a tap outside ends the debriefing', async ({ page }) => {
     await offerDiveUnderWay(page, 'rec', true);
     const toggle = page.locator('[data-setup-drills]');
     await toggle.tap();
@@ -305,8 +304,13 @@ test.describe('by touch, in German, on a phone', () => {
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     await page.locator('[data-resume-continue]').tap();
 
-    const decision = page.getByRole('dialog', { name: '⚠ TRAININGS-DRILL Vereister Automat' });
+    // Found by the overlay's phase, its role and name asserted: in a touch
+    // context Firefox's page crashed when a getByRole locator that had just
+    // passed toBeVisible ran evaluateAll (#332).
+    const decision = page.locator('[data-drill-overlay][data-phase=overlay]');
     await expect(decision).toBeVisible({ timeout: 20_000 });
+    await expect(decision).toHaveRole('dialog');
+    await expect(decision).toHaveAccessibleName('⚠ TRAININGS-DRILL Vereister Automat');
     const rows = await decision.locator('[data-drill-option]').evaluateAll((buttons) =>
       buttons.map((el) => el.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom, w: r.width, h: r.height })));
     expect(rows).toHaveLength(2);
@@ -325,8 +329,10 @@ test.describe('by touch, in German, on a phone', () => {
     await refuseToClose(page, decision);
 
     await decision.locator('[data-drill-option="1"]').tap();
-    const debrief = page.getByRole('dialog', { name: 'AUSWERTUNG — Vereister Automat Suboptimale Entscheidung' });
+    const debrief = page.locator('[data-drill-overlay][data-phase=debrief]');
     await expect(debrief).toBeVisible();
+    await expect(debrief).toHaveRole('dialog');
+    await expect(debrief).toHaveAccessibleName('AUSWERTUNG — Vereister Automat Suboptimale Entscheidung');
     const proceed = page.locator('[data-drill-continue]');
     await expect(proceed).toHaveText('Weiter');
     const continueBox = await proceed.boundingBox();

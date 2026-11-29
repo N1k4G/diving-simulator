@@ -79,6 +79,34 @@ async function resumeAt(page, saved, narcosisIndex) {
   await resumeSavedDiveAndWaitForCanvas(page);
 }
 
+/**
+ * What the scene draws with: 'webgl', or what the canvas holds instead
+ * ('2d' where Pixi fell back to its canvas renderer, 'none').
+ */
+const sceneContext = (page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('[data-wreck-viewport] canvas');
+    if ((canvas.getContext('webgl2') ?? canvas.getContext('webgl')) !== null) return 'webgl';
+    return canvas.getContext('2d') !== null ? '2d' : 'none';
+  });
+
+/**
+ * Resumes as resumeAt does, on WebGL: the frame times are WebGL's. Firefox on
+ * the CI runner draws with Mesa's llvmpipe and once came up with no WebGL
+ * context on one of two pages (#333); that page is loaded once more, noted on
+ * the test, and a second miss fails with its cause named.
+ */
+async function resumeOnWebGl(page, saved, narcosisIndex, testInfo) {
+  await resumeAt(page, saved, narcosisIndex);
+  let context = await sceneContext(page);
+  if (context !== 'webgl') {
+    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}: ${context}, loaded again` });
+    await resumeAt(page, saved, narcosisIndex);
+    context = await sceneContext(page);
+  }
+  expect(context, `the scene at index ${narcosisIndex} draws with WebGL (#333)`).toBe('webgl');
+}
+
 async function frameAt(page, saved, narcosisIndex) {
   await resumeAt(page, saved, narcosisIndex);
   await page.evaluate(() => window.__stepFrames(30));
@@ -125,8 +153,7 @@ for (const view of FRAME_TIME_VIEWS) {
   test.describe(view.name, () => {
     test.use({ viewport: view.viewport, deviceScaleFactor: view.deviceScaleFactor });
 
-    test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context, browserName }, testInfo) => {
-      test.fixme(browserName === 'firefox', 'once in two CI runs a page had no WebGL context to time its frames on (#333)');
+    test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context }, testInfo) => {
       // Two pages and 330 frames each, every one finished on SwiftShader's CPU
       // rasteriser. Under the full suite's load its long frames dominate:
       // 390x844 at DPR 2 ran past 120 s, and 1280x720 at DPR 2 (a 2428x1308
@@ -139,8 +166,8 @@ for (const view of FRAME_TIME_VIEWS) {
       // four effects stay on.
       const narcosed = page;
       const sober = await context.newPage();
-      await resumeAt(narcosed, saved, 0.94);
-      await resumeAt(sober, saved, 0);
+      await resumeOnWebGl(narcosed, saved, 0.94, testInfo);
+      await resumeOnWebGl(sober, saved, 0, testInfo);
       // The backing resolution the frames are drawn at, as measured.
       const backing = await narcosed.locator('[data-renderer=pixi] canvas').evaluate((canvas) => ({
         devicePixelRatio: window.devicePixelRatio,
