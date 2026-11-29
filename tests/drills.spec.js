@@ -295,7 +295,8 @@ test('by keyboard, on a rebreather: the co2 drill fails the scrubber, bailing ou
 test.describe('by touch, in German, on a phone', () => {
   test.use({ locale: 'de-DE', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('the toggle and the options are 44 px targets 8 px apart, a tap picks, a tap outside ends the debriefing', async ({ page }) => {
+  test('the toggle and the options are 44 px targets 8 px apart, a tap picks, a tap outside ends the debriefing', async ({ page, browserName }) => {
+    test.fixme(browserName === 'firefox', 'the role lookup of the drill dialog crashes the page in a touch context (#332)');
     await offerDiveUnderWay(page, 'rec', true);
     const toggle = page.locator('[data-setup-drills]');
     await toggle.tap();
