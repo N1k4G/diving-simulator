@@ -112,8 +112,11 @@ import {
   instructorPanelShown,
   isInstructorKey,
   trackDockHeight,
+  trackHintBottom,
   trackHudHeight,
+  instructorSide,
   syncInstructorPanel,
+  type InstructorSide,
   type InstructorPanelElements,
 } from "./instructor-panel";
 import { selectInstructorPhysics } from "../presentation/instructor-physics";
@@ -710,6 +713,7 @@ async function startWreckSimulation(
     onOpen: () => dpad.releaseAll(),
   });
   let lastFrame: Readonly<GameFrame> | null = null;
+  let instructorSideNow: InstructorSide = "right";
   // The instructor panel (#160): its toggle, its place under the help and the
   // gas page, and its values, from the state the frame was drawn from.
   const syncInstructor = (frame: Readonly<GameFrame>) => {
@@ -722,6 +726,11 @@ async function startWreckSimulation(
     );
     // Where it stands beside the HUD, the onboarding hint moves over (diagnostic.css).
     hud.shell.classList.toggle("has-instructor", shown);
+    // On a wide screen, the side the diver is not drawn on (#271).
+    instructorSideNow = instructorSide(frame.scene.routePositionM, frame.scene.facing, instructorSideNow);
+    if (hud.shell.dataset.instructorSide !== instructorSideNow) {
+      hud.shell.dataset.instructorSide = instructorSideNow;
+    }
   };
   const controller = new GameController({
     renderer,
@@ -1424,19 +1433,21 @@ function createWreckShell(locale: SupportedLocale): HudElements {
   const side = document.createElement("div");
   side.className = "wreck-side";
   side.append(column, dock);
-  const stopHud = trackHudHeight(hud, shell, persistence);
-  const stopDock = trackDockHeight(dock, shell);
-  const stopHudTracking = () => {
-    stopHud();
-    stopDock();
-  };
-
   // The onboarding hint (#160), where legacy draws its toast. A status
   // region written only when the hint shown changes, so each is announced
   // once and nothing per frame (#138).
   const onboardingHint = createElement("p", "onboarding-hint", "");
   onboardingHint.dataset.onboardingHint = "true";
   onboardingHint.setAttribute("role", "status");
+
+  const stopHud = trackHudHeight(hud, shell, persistence);
+  const stopDock = trackDockHeight(dock, shell);
+  const stopHint = trackHintBottom(onboardingHint, side, shell, [hud, persistence]);
+  const stopHudTracking = () => {
+    stopHud();
+    stopDock();
+    stopHint();
+  };
 
   shell.append(topbar, viewport, side, warning, onboardingHint, instructor.status, controls);
   return {

@@ -39,6 +39,7 @@ import type { DrillFrame } from "../../src/app/game-controller";
 import {
   instructorAvailable,
   instructorPanelShown,
+  instructorSide,
   isInstructorKey,
   leadingTissueValue,
 } from "../../src/app/instructor-panel";
@@ -241,5 +242,48 @@ describe("TC-46-STRINGS-EN-DE: the panel's words are legacy's STRINGS.instructor
     expect(translate("en", key as MessageKey)).toBe(en);
     expect(translate("de", key as MessageKey)).toBe(de);
     expect(en).not.toBe(de);
+  });
+});
+
+// #271: on a wide screen the panel stands at the stage's right, which the
+// diver never reaches while the camera leads it freely: its body ends at
+// 0.659 of the stage facing right and at 0.675 facing left. Near the route's
+// far end, x 200 (src/sites/wreck-site.ts), the camera's focus is held at
+// 181 m and the diver drifts right, so there the panel stands at the left.
+describe("which side of a wide stage the instructor panel stands on (#271)", () => {
+  it("stands at the right wherever the camera leads the diver freely, either way it faces", () => {
+    for (let positionM = -40; positionM <= 173; positionM += 0.5) {
+      expect(instructorSide(positionM, 1, "right"), `x ${positionM} facing right`).toBe("right");
+      // Back from the left too: a free camera draws no part of the diver past the right panel's start.
+      expect(instructorSide(positionM, 1, "left"), `x ${positionM} facing right, from the left`).toBe("right");
+    }
+    for (let positionM = -13; positionM <= 189; positionM += 0.5) {
+      expect(instructorSide(positionM, -1, "left"), `x ${positionM} facing left, from the left`).toBe("right");
+    }
+  });
+
+  it("moves to the left once the diver's body is 0.25 m past the right panel's start, and back once none of it is", () => {
+    // Facing left, the body ends 2.15 m right of the diver: at 0.675 of the
+    // stage, 39.15 m, while the camera is free; held at 181 m from x 189 on,
+    // the diver is drawn 1 m further right for each metre it swims.
+    expect(instructorSide(189, -1, "right")).toBe("right");
+    expect(instructorSide(189.2, -1, "right")).toBe("right");
+    expect(instructorSide(189.3, -1, "right")).toBe("left");
+    expect(instructorSide(189.2, -1, "left")).toBe("left");
+    expect(instructorSide(189, -1, "left")).toBe("right");
+    // Facing right, the body ends 1.2 m ahead: past 39.4 m from x 190.2.
+    expect(instructorSide(190.1, 1, "right")).toBe("right");
+    expect(instructorSide(190.3, 1, "right")).toBe("left");
+    expect(instructorSide(190, 1, "left")).toBe("left");
+    expect(instructorSide(189.9, 1, "left")).toBe("right");
+    // At the route's end, either way it faces.
+    expect(instructorSide(200, 1, "right")).toBe("left");
+    expect(instructorSide(200, -1, "right")).toBe("left");
+  });
+
+  it("never moves at the route's near end, where the diver drifts left, under the HUD", () => {
+    for (let positionM = -40; positionM <= -13; positionM += 0.5) {
+      expect(instructorSide(positionM, -1, "right"), `x ${positionM}`).toBe("right");
+    }
   });
 });

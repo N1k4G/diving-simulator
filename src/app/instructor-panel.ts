@@ -10,15 +10,17 @@
 //   skips it under showHelp and infoPageMode.
 // - Its values change every frame and are no live region: the toggle alone
 //   is announced, once, through a status region of its own (#138).
-// - It stands where the camera never draws the diver mid-route: at the
-//   stage's right on a wide screen, below the diver's deepest line on a phone
-//   in portrait. No readout and no onboarding hint is ever under it
-//   (diagnostic.css).
+// - It stands where the camera never draws the diver: at the stage's right
+//   on a wide screen, or at its left near the route's far end, where the
+//   camera's bounds let the diver drift right (instructorSide, #271); below
+//   the diver's lowest line on a phone in portrait. No readout and no
+//   onboarding hint is ever under it (diagnostic.css).
 import type { GameFrame } from "./game-controller";
 import { translate, type MessageKey, type SupportedLocale } from "./i18n/catalog";
 import { formatDepth, formatFixed, formatPartialPressure, formatPercent } from "./i18n/formatters";
 import { element } from "./game-over";
 import type { InstructorPhysics } from "../presentation/instructor-physics";
+import { WRECK_VISIBLE_WIDTH_M, wreckViewAround } from "../render/camera";
 
 const PANEL_ID = "wreck-instructor";
 const ROWS = ["pressure", "bcd", "tissue", "consumption", "gas"] as const;
@@ -149,6 +151,85 @@ export function trackDockHeight(dock: HTMLElement, host: HTMLElement): () => voi
   });
   observer.observe(dock);
   return () => observer.disconnect();
+}
+
+/**
+ * Keeps, on `host` as `--wreck-hint-bottom`, where the onboarding hint ends
+ * below the top of `side` while it shows one, so on a phone held upright
+ * the panel starts below it (diagnostic.css): in the narrow column beside
+ * the HUD the longest German hint reached past the HUD on the linux
+ * runners' fonts at 340x640 (#271). Removed while the hint is empty.
+ * Written when the hint's size changes, or the size of what places it:
+ * the shell (it stands at 36 % of its height), and on a short screen held
+ * upright `above`, the HUD and the notice under it (it stands under them);
+ * returns the disconnect.
+ */
+export function trackHintBottom(
+  hint: HTMLElement,
+  side: HTMLElement,
+  host: HTMLElement,
+  above: readonly HTMLElement[],
+): () => void {
+  if (typeof ResizeObserver === "undefined") {
+    return () => {};
+  }
+  const observer = new ResizeObserver(() => {
+    if (hint.textContent === "") {
+      host.style.removeProperty("--wreck-hint-bottom");
+      return;
+    }
+    const bottom = hint.getBoundingClientRect().bottom - side.getBoundingClientRect().top;
+    host.style.setProperty("--wreck-hint-bottom", `${Math.ceil(bottom)}px`);
+  });
+  observer.observe(hint);
+  observer.observe(host);
+  for (const element of above) observer.observe(element);
+  return () => observer.disconnect();
+}
+
+export type InstructorSide = "right" | "left";
+
+/**
+ * Where, as a share of the stage's width, the panel at the stage's right
+ * begins at its widest: it is at most 32.5 % of the side less 1 rem wide, and
+ * the side is the stage less 1.25 rem either side, so it begins at 0.675 of
+ * the stage plus 9 px or more, and at 0.686 or more where it is 15 rem
+ * (diagnostic.css). Mid-route, a diver facing left reaches exactly 0.675.
+ */
+export const INSTRUCTOR_RIGHT_START = 0.675;
+/**
+ * How far past that start the diver's body reaches before the panel moves,
+ * so it does not flicker at the edge: 0.25 m is at most 3.6 px on a stage
+ * narrower than 828 px, inside the 9 px, and the panel is narrower above.
+ */
+export const INSTRUCTOR_SIDE_HYSTERESIS_M = 0.25;
+// The diver's body, as the renderer draws it (src/render/pixi-renderer.ts):
+// its fins 2.15 m behind its centre, its head 1.2 m ahead.
+const DIVER_BEHIND_M = 2.15;
+const DIVER_AHEAD_M = 1.2;
+
+/**
+ * Which side of the stage the panel stands on, on a wide screen (#271). The
+ * camera leads the diver by 8 m, which draws it at 0.362 or 0.638 of the
+ * stage, clear of the panel at the stage's right; but near the route's far
+ * end the scene's bounds hold the camera, and the diver drifts right, to
+ * 0.828 at the end. Once its body reaches 0.25 m past the right panel's
+ * widest start, the panel stands at the stage's left, right of the HUD and
+ * ending at 0.6 of the stage (diagnostic.css). It returns once no part of
+ * the body is past that start, so while it is at the left the body begins
+ * past 0.675 less its 3.35 m, 0.617 of the stage, clear of it. Drawn from
+ * the same camera as the scene (wreckViewAround), which depends on no
+ * viewport, so this is the same at every width.
+ */
+export function instructorSide(positionM: number, facing: -1 | 1, current: InstructorSide): InstructorSide {
+  const { leftM } = wreckViewAround(positionM, facing);
+  const bodyRightM = leftM + (facing > 0 ? DIVER_AHEAD_M : DIVER_BEHIND_M);
+  const startM = INSTRUCTOR_RIGHT_START * WRECK_VISIBLE_WIDTH_M;
+  // A micrometre's tolerance: mid-route the facing-left body ends at the
+  // start itself, and the camera's arithmetic may land a hair past it.
+  if (bodyRightM <= startM + 1e-6) return "right";
+  if (bodyRightM > startM + INSTRUCTOR_SIDE_HYSTERESIS_M) return "left";
+  return current;
 }
 
 /** Says, once, which way the panel was toggled (#138). */

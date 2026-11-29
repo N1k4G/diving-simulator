@@ -1694,6 +1694,15 @@ summary:focus-visible {
     display: none;
   }
 
+  /* The open instructor panel stands in the column under Learn, at the
+     HUD's height and 3.75rem; the hint, at the top of Learn's row, is
+     taller than Learn in German, and the panel covered its last line at
+     320x568 (#271). While a hint shows, the panel starts 8px below it
+     (trackHintBottom), and scrolls in what is left. */
+  .instructor-panel {
+    margin-top: max(0px, var(--wreck-hint-bottom, 0px) + 0.5rem - var(--wreck-hud-height, 0px) - 3.75rem);
+  }
+
   .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) > .onboarding-hint:not(:empty) {
     position: absolute;
     width: 1px;
@@ -1850,13 +1859,14 @@ summary:focus-visible {
    to either side. The panel stands where that diver never is:
    - wider than 720 px and taller than 600: at the stage's right, under the
      topbar and above the D-pad, at most 32.5 % of the side less 1 rem wide,
-     which ends left of 0.638 + 2.2 / 58 of the stage; the hint moves over;
-   - a phone in portrait: the camera shows more than the scene's 46 m of
-     height, so it holds the scene's middle, 17 m, at the stage's middle, and
-     the diver is never lower than 50vh + (34 + 0.62 - 17) / 58 of the width
-     (34 m being the route's deepest floor): the panel stands below that and
-     below the HUD (its height kept by trackHudHeight), across the side,
-     above the D-pad and the dock, and scrolls in what is left;
+     which ends left of 0.638 + 2.2 / 58 of the stage; the hint moves over.
+     Near the route's far end, where the camera's bounds let the diver drift
+     right, at the stage's left right of the HUD (#271, below);
+   - a phone in portrait: the panel stands below the diver's lowest line
+     (below), below the HUD (its height kept by trackHudHeight) and below an
+     onboarding hint, across the side, above the D-pad and the dock, and
+     scrolls in what is left; on a rebreather it takes the place of the
+     cylinder rows where that is little (#271, below);
    - a short screen (#256): under the two-column HUD, in the gas page's
      place, which hides it. */
 .instructor-panel {
@@ -1978,19 +1988,50 @@ summary:focus-visible {
   }
 
   /* The same width, in the shell's terms: the side is 2.5rem narrower. */
-  .has-instructor .onboarding-hint {
+  .has-instructor:not([data-instructor-side="left"]) .onboarding-hint {
     right: calc(
       var(--wreck-gutter) + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) +
         min(15rem, 32.5% - 1.8125rem) + 0.5rem
     );
   }
+
+  /* Near the route's far end the scene's bounds hold the camera and the
+     diver drifts right on the stage, to 0.828 of it, under the panel there
+     (#271). Then the panel stands at the stage's left (instructorSide,
+     instructor-panel.ts): right of the HUD, under Learn, and ending at 0.6
+     of the stage, 0.6 x (side + 2.5rem) - 1.25rem in the side's terms, where
+     the diver's body, past 0.617 while it stands there, never is. 15rem
+     from a window about 915px wide, narrower below: 172px at 800x700. Above
+     the dock however many rows it wraps to, as on a phone. The hint moves
+     right of it. */
+  [data-instructor-side="left"] .instructor-panel {
+    top: 3.25rem;
+    right: auto;
+    left: calc(var(--wreck-hud-width) + 0.5rem);
+    width: min(15rem, 60% + 0.25rem - var(--wreck-hud-width) - 0.5rem);
+    max-height: calc(100% - 3.25rem - max(7rem, var(--wreck-dock-height, 0px) + 0.5rem));
+  }
+
+  /* The same, in the shell's terms: the side is 2.5rem narrower, so 60% of
+     it is 60% of the shell less 1.5rem. */
+  .has-instructor[data-instructor-side="left"] .onboarding-hint {
+    left: calc(
+      var(--wreck-gutter) + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) + var(--wreck-hud-width) + 0.5rem +
+        min(15rem, 60% - 1.25rem - var(--wreck-hud-width) - 0.5rem) + 0.5rem
+    );
+  }
 }
 
 @media (width <= 720px) and (height > 600px) {
+  /* Below the hint too while one shows (trackHintBottom): in the narrow
+     column beside the HUD the longest German hint reached past the HUD on
+     the linux runners' fonts at 340x640, and the panel covered its last
+     line (#271). */
   .instructor-panel {
     --instructor-top: max(
       50vh + 30.38vw + 0.5rem - var(--wreck-side-top) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
-      var(--wreck-hud-height, 0px) + 0.5rem
+      var(--wreck-hud-height, 0px) + 0.5rem,
+      var(--wreck-hint-bottom, 0px) + 0.5rem
     );
 
     position: absolute;
@@ -2003,6 +2044,41 @@ summary:focus-visible {
        wraps to (trackDockHeight): six cylinders take three rows below 356px
        wide (#328), and the pad's room alone ran the panel 36px under them. */
     max-height: calc(100% - var(--instructor-top) - max(7rem, var(--wreck-dock-height, 0px) + 0.5rem));
+  }
+}
+
+/* Where the camera shows more than the scene's 74m of height (-6 to 68),
+   a stage taller than 74/58 of its width, as every phone's in portrait is,
+   it follows the diver down from the sky and never further (#240,
+   createCameraTransform): the diver is never drawn below the stage's
+   middle, and its body never more than 0.62m, 1.07vw, below that. The term
+   above dates from the camera that held the scene's middle, 17m, there,
+   and kept the panel 30vw lower than the diver is (#271). A squarer stage
+   keeps it. */
+@media (width <= 720px) and (height > 600px) and (max-aspect-ratio: 58 / 74) {
+  .instructor-panel {
+    --instructor-top: max(
+      50vh + 1.07vw + 0.5rem - var(--wreck-side-top) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
+      var(--wreck-hud-height, 0px) + 0.5rem,
+      var(--wreck-hint-bottom, 0px) + 0.5rem
+    );
+  }
+}
+
+/* A rebreather's HUD on a phone held upright up to 360px wide or 700px tall
+   (340x640 to 375x667) left the open panel 24px, its padding, between the
+   HUD and the dock (#271). So while it is open there, it takes the place of
+   the O2 and diluent cylinder rows and of the cylinder row while it reads
+   Loop, never Bailout, as the onboarding hint does on a short screen (#258,
+   above): the loop's PO2, the setpoint and the scrubber stay (owner,
+   2026-11-15: no safety value disappears), as do depth, the ascent rate,
+   the dive time, NDL, the stop and the rule of thirds. Rows are hidden only
+   while no warning shows and no HUD row is in its danger state, so a low
+   cylinder brings its row back at once; the rows come back as the panel
+   closes. Open circuit keeps every row: it has room. */
+@media (width <= 360px) and (height > 600px) and (orientation: portrait), (width <= 720px) and (600px < height <= 700px) and (orientation: portrait) {
+  .wreck-shell:has(.instructor-panel:not([hidden])):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
+    display: none;
   }
 }
 
