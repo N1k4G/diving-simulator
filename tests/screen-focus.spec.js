@@ -368,6 +368,19 @@ test('a renderer start that never settles ends on the start error (#319)', async
 test('a renderer chunk that never arrives ends on the start error (#319)', async ({ page }) => {
   // The renderer's own chunk, the largest the start loads, loaded before
   // Pixi's init: it gets the same 15 s (src/app/wreck-app.ts).
+  await page.addInitScript(() => {
+    const Native = window.AudioContext;
+    if (!Native) return;
+    window.__audioContexts = [];
+    window.AudioContext = class extends Native {
+      constructor(...args) {
+        super(...args);
+        window.__audioContexts.push(this);
+      }
+    };
+  });
+  // The page beforeEach loaded has not run it.
+  await page.reload();
   await page.route('**/dist/assets/pixi-renderer-*', () => undefined);
   await startDive(page);
 
@@ -375,6 +388,13 @@ test('a renderer chunk that never arrives ends on the start error (#319)', async
   await expect(error).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#start-error-heading')).toBeFocused();
   await expect(page.locator('[data-renderer]')).toHaveCount(0);
+  // Silent, as a start that fails later is: the ambience the Start press
+  // began is not left humming under the error. (No context at all where the
+  // browser has no Web Audio.)
+  await expect
+    .poll(() => page.evaluate(() => (window.__audioContexts ?? []).map((context) => context.state)))
+    .not.toContain('running');
+  expect(await page.evaluate(() => (window.__audioContexts ?? []).every((context) => context.state === 'closed'))).toBe(true);
 });
 
 test('a dive starts though its sound never does (#319)', async ({ page }) => {
