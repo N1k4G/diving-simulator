@@ -1698,12 +1698,18 @@ summary:focus-visible {
      HUD's height and 3.75rem; the hint, at the top of Learn's row, is
      taller than Learn in German, and the panel covered its last line at
      320x568 (#271). While a hint shows, the panel starts 8px below it
-     (trackHintBottom), and scrolls in what is left. */
+     (trackHintBottom), and scrolls in what is left. Under a rebreather's
+     HUD nothing is left there: on the linux runners' fonts the longest
+     German hint ends at the column's foot, and the panel's padding alone
+     reached 3px from the setpoint buttons. So on a rebreather the open
+     panel takes the hint's place, as a warning does (below): the hint is
+     not drawn, and stays in its status region, so it is still announced;
+     the rows it hid stay hidden while the panel is open. */
   .instructor-panel {
     margin-top: max(0px, var(--wreck-hint-bottom, 0px) + 0.5rem - var(--wreck-hud-height, 0px) - 3.75rem);
   }
 
-  .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) > .onboarding-hint:not(:empty) {
+  .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger]), :has(.instructor-panel:not([hidden]))):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) > .onboarding-hint:not(:empty) {
     position: absolute;
     width: 1px;
     height: 1px;

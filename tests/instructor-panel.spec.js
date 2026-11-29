@@ -187,9 +187,12 @@ function layoutProblems() {
         topmost(cell, x, r.top + r.height / 2, `${cell.parentElement.dataset.hudMetric} ${cell.tagName}`);
       }
     }
+    // A hint not drawn (a rebreather's on a short screen held upright, under
+    // the open panel) is asserted by the test itself.
+    const drawn = hint.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(hint);
-    for (const line of range.getClientRects()) {
+    for (const line of drawn.width * drawn.height > 1 ? range.getClientRects() : []) {
       topmost(hint, line.left + line.width / 2, line.top + line.height / 2, 'a line of the hint');
     }
     const heading = document.querySelector('.instructor-heading').getBoundingClientRect();
@@ -252,10 +255,18 @@ for (const mode of ['rec', 'ccr']) {
       await expect(page.locator('[data-onboarding-hint]')).toContainText('Sicherheitsstopp');
       // 340x640: in the column beside the HUD the hint reaches past the HUD
       // on the linux runners' fonts; 320x568: under the HUD, beside Learn, it
-      // is taller than Learn. The panel starts below it (#271).
+      // is taller than Learn. The panel starts below it (#271). Under a
+      // rebreather's HUD at 320x568 there is no room below it: the panel
+      // takes its place, and the hint is not drawn but still announced.
       for (const [width, height] of [[844, 390], [667, 375], [390, 844], [375, 667], [360, 640], [340, 640], [320, 568], [1280, 720]]) {
         await resizeTo(page, width, height);
         expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+        const hint = page.locator('[data-onboarding-hint]');
+        await expect(hint, `${width}x${height}`).toContainText('Sicherheitsstopp');
+        await expect(hint).toHaveAttribute('role', 'status');
+        const box = await hint.boundingBox();
+        const notDrawn = mode === 'ccr' && width === 320 && height === 568;
+        expect(box.width * box.height > 1, `${width}x${height}: the hint drawn`).toBe(!notDrawn);
       }
     });
   });
