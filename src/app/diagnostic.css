@@ -208,6 +208,7 @@ summary:focus-visible {
 /* Where a screen puts focus as it replaces another (#138, #311): no ring
    after a click or a tap, the buttons' ring after a key. */
 .result-heading:focus,
+.safety-heading:focus,
 .setup-heading:focus,
 .resume-banner-text:focus,
 .wreck-hud:focus,
@@ -216,6 +217,7 @@ summary:focus-visible {
 }
 
 .result-heading:focus-visible,
+.safety-heading:focus-visible,
 .setup-heading:focus-visible,
 .resume-banner-text:focus-visible,
 .wreck-hud:focus-visible,
@@ -2123,6 +2125,14 @@ summary:focus-visible {
   background: rgb(2 17 23 / 70%);
   cursor: pointer;
   font-weight: 750;
+}
+
+/* The language switch and the safety text's button (#305) side by side,
+   wrapping on a narrow screen, 8 px apart and more. */
+.setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
 .setup-preset:hover {

@@ -128,6 +128,17 @@ export interface SetupScreenOptions {
    * screens that follow and the next load.
    */
   readonly onLocaleChange?: (locale: SupportedLocale) => void;
+  /**
+   * The Safety and methodology button was pressed (#305), with the screen's
+   * setup as it stands, so the caller can bring the screen back as it was.
+   */
+  readonly onSafety: (setup: DiveSetup) => void;
+  /**
+   * Where focus goes as the screen opens: by default its heading, or the
+   * resume banner's line (#311); "safety" for a return from the safety text
+   * (#305), to the button that opened it.
+   */
+  readonly initialFocus?: "safety";
 }
 
 /**
@@ -485,7 +496,7 @@ export function renderSetupScreen(
       drillsToggle(locale, setup.drillsEnabled, () =>
         update({ ...setup, drillsEnabled: !setup.drillsEnabled }),
       ),
-      languageSwitch(locale, switchLocale),
+      languageSwitch(locale, switchLocale, () => options.onSafety(setup)),
       startAction(locale, () => onStart(setup)),
     );
 
@@ -498,10 +509,15 @@ export function renderSetupScreen(
   // The screen replaced the one whose control had focus (#311), so focus
   // moves to its heading, as the game-over and debriefing screens' does.
   // A saved dive on offer comes first: its line, so Tab reaches Resume next,
-  // as it did from the page before.
-  shell
-    .querySelector<HTMLElement>(banner ? "#resume-banner-text" : "#setup-heading")
-    ?.focus();
+  // as it did from the page before. Back from the safety text (#305) returns
+  // to the button that opened it.
+  const opening =
+    options.initialFocus === "safety"
+      ? "[data-setup-safety]"
+      : banner
+        ? "#resume-banner-text"
+        : "#setup-heading";
+  shell.querySelector<HTMLElement>(opening)?.focus();
   document.addEventListener("keydown", handleKeyDown);
   return () => document.removeEventListener("keydown", handleKeyDown);
 }
@@ -720,13 +736,29 @@ function drillsToggle(locale: SupportedLocale, enabled: boolean, onToggle: () =>
   return group;
 }
 
-/** Legacy's Language button (#169), where legacy's stands, before Start. */
-function languageSwitch(locale: SupportedLocale, onSwitch: () => void): HTMLElement {
+/**
+ * Legacy's Language button (#169), where legacy's stands, before Start, and
+ * beside it the safety text after the gate (#305), which legacy does not
+ * have: the gate's screen with Back in place of Accept.
+ */
+function languageSwitch(
+  locale: SupportedLocale,
+  onSwitch: () => void,
+  onSafety: () => void,
+): HTMLElement {
   const group = document.createElement("div");
-  group.className = "setup-group";
+  group.className = "setup-group setup-row";
   const button = createLanguageSwitch(locale, onSwitch);
   button.dataset.setupLocale = "true";
-  group.append(button);
+  const safety = element(
+    "button",
+    "setup-preset",
+    translate(locale, "wreck.safety.methodologyHeading"),
+  );
+  safety.type = "button";
+  safety.dataset.setupSafety = "true";
+  safety.addEventListener("click", onSafety);
+  group.append(button, safety);
   return group;
 }
 
@@ -788,6 +820,7 @@ function focusKeyOf(node: Element | null): string | null {
   if (startDive !== undefined) return "[data-start-dive]";
   if (node.dataset.setupDrills !== undefined) return "[data-setup-drills]";
   if (node.dataset.setupLocale !== undefined) return "[data-setup-locale]";
+  if (node.dataset.setupSafety !== undefined) return "[data-setup-safety]";
   if (node.dataset.resumeContinue !== undefined) return "[data-resume-continue]";
   if (node.dataset.resumeDiscard !== undefined) return "[data-resume-discard]";
   if (backToSetup !== undefined) return "[data-back-to-setup]";
