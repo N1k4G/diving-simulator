@@ -22,6 +22,7 @@ import {
 import { FAST_ASCENT_FLASH_EDGE_PX, fastAscentFlashAlpha } from "./fast-ascent-flash";
 import { narcosisVignetteAlpha, narcosisWobblePx } from "./narcosis-view";
 import { diveUnderway, type SceneRenderer, type WreckSceneState } from "./renderer";
+import { RENDERER_START_TIMEOUT_MS, settleWithin } from "./start-timeout";
 import { SHARK_MOUTH_WIDTH_M, SHARK_SIZE_M, sharkBobM } from "./shark-view";
 import {
   BOW_VISOR_ASSET_ID,
@@ -124,20 +125,44 @@ export class PixiWreckRenderer implements SceneRenderer {
    */
   #reducedMotion: MediaQueryList | null = null;
 
+  /** How long `mount` waits for Pixi to start (#319); tests shorten it. */
+  readonly #startTimeoutMs: number;
+  #mounting = false;
+
+  constructor(options: { startTimeoutMs?: number } = {}) {
+    this.#startTimeoutMs = options.startTimeoutMs ?? RENDERER_START_TIMEOUT_MS;
+  }
+
   async mount(host: HTMLElement): Promise<void> {
-    if (this.#app) {
+    if (this.#app || this.#mounting) {
       throw new Error("renderer is already mounted");
     }
 
     const app = new Application();
-    await app.init({
-      antialias: true,
-      autoDensity: true,
-      autoStart: false,
-      backgroundAlpha: 0,
-      preference: "webgl",
-      resolution: Math.min(window.devicePixelRatio || 1, MAX_RESOLUTION),
-    });
+    // A start that never settles, a renderer chunk that never arrives or a
+    // driver that never answers, would leave the player on an empty dive
+    // shell with no error (#319, a safeguard: the hang seen there was the
+    // sound's, src/app/wreck-app.ts). After the timeout the start fails as
+    // any other does, and the caller shows the start error. An init that
+    // finishes later is destroyed unseen: its canvas was never put in the
+    // page, and this renderer stays unmounted.
+    this.#mounting = true;
+    try {
+      await settleWithin(
+        app.init({
+          antialias: true,
+          autoDensity: true,
+          autoStart: false,
+          backgroundAlpha: 0,
+          preference: "webgl",
+          resolution: Math.min(window.devicePixelRatio || 1, MAX_RESOLUTION),
+        }),
+        this.#startTimeoutMs,
+        () => app.destroy({ removeView: true }, { children: true }),
+      );
+    } finally {
+      this.#mounting = false;
+    }
 
     this.#app = app;
     this.#host = host;

@@ -28,6 +28,12 @@ export class WebAudioService implements AudioService {
   #ambience: OscillatorNode[] = [];
   #muted = false;
   #destroyed = false;
+  /**
+   * Set once a context could not be made, where the browser has no Web Audio
+   * (#319: Playwright's WebKit on Windows has no AudioContext). The dive goes
+   * on silent rather than failing its start, and no frame tries again.
+   */
+  #unavailable = false;
   #lastBreathCycle = -1;
   #lastBubbleCycle = -1;
 
@@ -48,7 +54,7 @@ export class WebAudioService implements AudioService {
       return;
     }
     const context = this.#ensureContext();
-    if (context.state === "suspended") {
+    if (context?.state === "suspended") {
       await context.resume();
     }
   }
@@ -84,7 +90,7 @@ export class WebAudioService implements AudioService {
       return;
     }
     const context = this.#ensureContext();
-    if (context.state !== "running") {
+    if (context === null || context.state !== "running") {
       return;
     }
     const definition = this.#voicePolicy.acquire(cue, performance.now());
@@ -130,11 +136,21 @@ export class WebAudioService implements AudioService {
     }
   }
 
-  #ensureContext(): AudioContext {
+  #ensureContext(): AudioContext | null {
     if (this.#context && this.#master) {
       return this.#context;
     }
-    const context = this.#createContext();
+    if (this.#unavailable) {
+      return null;
+    }
+    let context: AudioContext;
+    try {
+      context = this.#createContext();
+    } catch (error) {
+      this.#unavailable = true;
+      console.warn("no sound: the audio context could not be created", error);
+      return null;
+    }
     const master = context.createGain();
     master.gain.value = this.#muted ? 0 : 1;
     master.connect(context.destination);

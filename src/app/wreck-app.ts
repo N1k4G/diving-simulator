@@ -24,6 +24,7 @@ import {
   createSelectedRenderer,
   type WreckZone,
 } from "../render/renderer";
+import { RENDERER_START_TIMEOUT_MS, settleWithin } from "../render/start-timeout";
 import {
   DIVE_COMPUTER_LOCALE,
   diveComputerText,
@@ -586,8 +587,25 @@ async function startWreckSimulation(
   // there.
   hud.diveComputer.focus();
   const audio = new WebAudioService();
-  const audioResume = audio.resume();
-  const renderer = await createSelectedRenderer();
+  // Asked for here, inside the Start press that unlocks sound, but not waited
+  // for (#319): the dive does not need its sound to start. A context that
+  // cannot start, as Firefox's on a machine with no audio output, keeps its
+  // resume pending for good, and waiting on it left the player on an empty
+  // dive shell with no error. Until it runs, a cue is not played (`play`).
+  void audio.resume().catch((error: unknown) => console.error(error));
+  // The renderer's chunk, the largest the start loads, gets the limit its
+  // start gets in `mount` (#319): one that never arrives fails as the start
+  // error rather than leaving the dive shell empty. One that arrives late was
+  // never mounted, so nothing of it is left to tear down. The sound is: it
+  // started its ambience in the resume above, and a start error is silent, as
+  // when the start fails later (the catch around `controller.start`).
+  let renderer: Awaited<ReturnType<typeof createSelectedRenderer>>;
+  try {
+    renderer = await settleWithin(createSelectedRenderer(), RENDERER_START_TIMEOUT_MS, () => undefined);
+  } catch (error) {
+    audio.destroy();
+    throw error;
+  }
   // The dive and the factors it is planned with have to come from the same
   // place. Taking the state from the save and the factors from the setup
   // screen the reload had just drawn continued a 50/80 dive on 35/75: same
@@ -913,7 +931,6 @@ async function startWreckSimulation(
   }
   window.addEventListener("pagehide", handlePageHide, { once: true });
   try {
-    await audioResume;
     await controller.start(hud.viewport);
   } catch (error) {
     stopWatchingLifecycle();

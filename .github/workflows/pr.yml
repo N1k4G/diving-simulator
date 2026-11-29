@@ -325,15 +325,24 @@ jobs:
       - name: Take the verified dist/
         uses: ./.github/actions/verified-dist
 
+      # #319: on this GPU-less runner Firefox has WebGL only with a display,
+      # where Mesa's llvmpipe gives it WebGL 1 and 2 (headless it has none),
+      # so it runs under Xvfb, which --with-deps installs. And it needs a
+      # sound output: with none its AudioContext never starts, and the one
+      # test that hears the dive's sound come back fails. PulseAudio with no
+      # sound card loads a null sink of its own.
+      - name: Give Firefox a sound output
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl info | grep -E 'Server Name|Default Sink'
+
       # Straight through npx, not npm run test:e2e, whose pre-script would
       # rebuild dist/.
-      # #319: no WebGL for Firefox on this runner, so its project leaves out
-      # the spec files that start the Pixi scene (playwright.config.js). A
-      # shard left with nothing to run passes.
       - name: Run the functional suite
-        env:
-          PLAYWRIGHT_FIREFOX_NO_WEBGL: ${{ matrix.browser == 'firefox' && '1' || '' }}
-        run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3 --pass-with-no-tests
+        run: ${{ matrix.browser == 'firefox' && 'xvfb-run -a ' || '' }}npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3
 
       - name: Upload test report
         if: always()

@@ -125,7 +125,8 @@ for (const view of FRAME_TIME_VIEWS) {
   test.describe(view.name, () => {
     test.use({ viewport: view.viewport, deviceScaleFactor: view.deviceScaleFactor });
 
-    test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context }, testInfo) => {
+    test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context, browserName }, testInfo) => {
+      test.fixme(browserName === 'firefox', 'once in two CI runs a page had no WebGL context to time its frames on (#333)');
       // Two pages and 330 frames each, every one finished on SwiftShader's CPU
       // rasteriser. Under the full suite's load its long frames dominate:
       // 390x844 at DPR 2 ran past 120 s, and 1280x720 at DPR 2 (a 2428x1308

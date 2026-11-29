@@ -348,3 +348,76 @@ test('the start error takes focus on its heading and is no live region', async (
   await page.keyboard.press('Tab');
   await expect(error.getByRole('button', { name: 'Reload and try again' })).toBeFocused();
 });
+
+test('a renderer start that never settles ends on the start error (#319)', async ({ page }) => {
+  // Pixi's renderer chunk, loaded inside Application.init, never arrives, so
+  // the start neither finishes nor fails: after the 15 s start timeout
+  // (src/render/start-timeout.ts) the dive gives up on it. All three are
+  // held back: where a browser has no WebGL, Pixi falls back to its canvas
+  // renderer and never asks for the WebGL one (Firefox headless on the CI
+  // runner, with no display).
+  await page.route('**/dist/assets/{WebGL,WebGPU,Canvas}Renderer-*', () => undefined);
+  await startDive(page);
+
+  const error = page.locator('[data-start-error]');
+  await expect(error).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#start-error-heading')).toBeFocused();
+  await expect(page.locator('[data-renderer]')).toHaveCount(0);
+});
+
+test('a renderer chunk that never arrives ends on the start error (#319)', async ({ page }) => {
+  // The renderer's own chunk, the largest the start loads, loaded before
+  // Pixi's init: it gets the same 15 s (src/app/wreck-app.ts).
+  await page.addInitScript(() => {
+    const Native = window.AudioContext;
+    if (!Native) return;
+    window.__audioContexts = [];
+    window.AudioContext = class extends Native {
+      constructor(...args) {
+        super(...args);
+        window.__audioContexts.push(this);
+      }
+    };
+  });
+  // The page beforeEach loaded has not run it.
+  await page.reload();
+  await page.route('**/dist/assets/pixi-renderer-*', () => undefined);
+  await startDive(page);
+
+  const error = page.locator('[data-start-error]');
+  await expect(error).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#start-error-heading')).toBeFocused();
+  await expect(page.locator('[data-renderer]')).toHaveCount(0);
+  // Silent, as a start that fails later is: the ambience the Start press
+  // began is not left humming under the error. (No context at all where the
+  // browser has no Web Audio.)
+  await expect
+    .poll(() => page.evaluate(() => (window.__audioContexts ?? []).map((context) => context.state)))
+    .not.toContain('running');
+  expect(await page.evaluate(() => (window.__audioContexts ?? []).every((context) => context.state === 'closed'))).toBe(true);
+});
+
+test('a dive starts though its sound never does (#319)', async ({ page }) => {
+  // Where the browser has no audio output, Firefox's AudioContext.resume()
+  // never settles (#319: on the CI runner, under Xvfb). The dive asks for its
+  // sound inside the Start press but does not wait for it. The context stays
+  // suspended too, as there: Chromium's runs at once under Playwright, so the
+  // dive would never ask it to resume. (Playwright's WebKit on Windows has no
+  // AudioContext at all; the dive then starts silent, src/audio/audio-service.ts.)
+  await page.addInitScript(() => {
+    if (!window.AudioContext) return;
+    Object.defineProperty(window.AudioContext.prototype, 'state', { get: () => 'suspended' });
+    window.AudioContext.prototype.resume = () => new Promise(() => {});
+  });
+  // The page beforeEach loaded has not run it.
+  await page.reload();
+  await startDive(page);
+
+  await page.locator('[data-renderer=pixi] canvas').waitFor({ timeout: 10_000 });
+  await expect(page.locator('[data-start-error]')).toHaveCount(0);
+  await expect(page.locator('[data-surface-prompt]')).toBeVisible();
+  // And it runs: S begins it, as on any start (wreck-slice.spec.js).
+  await page.keyboard.down('s');
+  await expect(page.locator('[data-surface-prompt]')).toBeHidden();
+  await page.keyboard.up('s');
+});
