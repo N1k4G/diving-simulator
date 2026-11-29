@@ -1310,29 +1310,37 @@ summary:focus-visible {
    (#163 review). Stacking them means they cannot overlap each other at all,
    rather than being tuned not to.
 
-   The width cap is what keeps the pair clear of the D-pad on the right:
-   12rem and the pad's safe-area inset short of the shell's width, written
-   against the side's, which is 2.5rem narrower. It is the cap from before
-   #168 on purpose, so the dock wraps its cylinders and its rebreather row
-   to the same rows at every width as before; a narrower cap wrapped them
-   to more rows below 344px and 366px wide, and a dock that tall ran into
-   the HUD (Codex round 1 and the pre-review after it on PR #255). The pad
-   is 10rem wide, narrower than the 10.4rem before, so the dock stands no
-   nearer to it than it did. Six cylinders are
+   The width cap is what keeps the pair clear of the D-pad on the right.
+   The side and the pad share their right edge (the gutter and the safe-area
+   inset), and the pad is 10rem wide, so a dock 10.5rem short of the side's
+   width ends 8px left of the pad's first column, the spacing of the #121
+   rule, at every width and inset. Until #328 the cap was 9.5rem: written
+   as 12rem short of the shell's width, it left out the gutter on the
+   dock's own left, so the dock could reach 8px into the pad's columns.
+   Where a row fitted within 16px of that cap it did: cylinder 6 into
+   "Fin left" at 340x640, the bailout to 1.4px of it at 412x915 (#255).
+   The cap now wraps such a row one button earlier: three cylinders per
+   row need 148px, so below 356px wide six cylinders take three rows of
+   two (measured at 340x640; that was two rows of three). The rebreather
+   row keeps its rows: its buttons are narrow enough (.wreck-ccr below)
+   that both setpoint buttons share a row at 340px. Whether the dock
+   stays 8px clear of the HUD is what the narrow-phone matrix in
+   tests/in-dive-controls.spec.js measures, and "the dock against the
+   D-pad" there the 8px to the pad, from 320 to 412px wide, for every
+   cylinder count and on a rebreather. Six cylinders are
    6*44 + 5*8 = 304px, so at 390px they wrap to three per row instead of
    running underneath the movement buttons — measured, five overlapping
    pairs, and invisible to a check that only compared the cylinder buttons
    with each other.
 
-   tests/in-dive-controls.spec.js asserts no cylinder button overlaps any
-   other control, at 390px and at desktop width, so this stays honest if
-   either side changes size. */
+   tests/in-dive-controls.spec.js also asserts no cylinder button overlaps
+   any other control at desktop width. */
 .wreck-dock {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 0.5rem;
-  max-width: calc(100% - 9.5rem);
+  max-width: calc(100% - 10.5rem);
   pointer-events: auto;
 }
 
@@ -1379,7 +1387,13 @@ summary:focus-visible {
 /* The rebreather row (#163): setpoint down, setpoint up, bailout. Sits where
    the cylinder row sits on an open-circuit dive — the two are never shown
    together, since the model refuses a gas switch while the loop is breathed
-   — and follows the same 44px / 8px rule. */
+   — and follows the same 44px / 8px rule.
+
+   The 0.5rem side padding keeps "SP −" and "SP +" on one row within the
+   dock's cap at 340px wide (132px), also where no Inter is installed and
+   the fallback sans is wider: with 0.75rem they took 59px each on win32,
+   and on the linux runners enough more that the row wrapped to three
+   lines and the dock ran 10.6px into the HUD at 340x640 (#328, PR #330). */
 .wreck-ccr {
   display: flex;
   flex-wrap: wrap;
@@ -1393,7 +1407,7 @@ summary:focus-visible {
 .wreck-ccr button {
   min-width: 2.75rem;
   height: 2.75rem;
-  padding: 0 0.75rem;
+  padding: 0 0.5rem;
   border: 1px solid rgb(168 232 242 / 55%);
   border-radius: 0.6rem;
   color: #e9fbff;
@@ -1983,7 +1997,10 @@ summary:focus-visible {
     right: 0;
     left: 0;
     width: auto;
-    max-height: calc(100% - var(--instructor-top) - 7rem);
+    /* Above the D-pad, 6.5rem tall, and above the dock however many rows it
+       wraps to (trackDockHeight): six cylinders take three rows below 356px
+       wide (#328), and the pad's room alone ran the panel 36px under them. */
+    max-height: calc(100% - var(--instructor-top) - max(7rem, var(--wreck-dock-height, 0px) + 0.5rem));
   }
 }
 

@@ -431,6 +431,80 @@ test.describe('mobile viewport', () => {
   });
 });
 
+// The dock against the D-pad on the narrowest phones (#328). The checks
+// above ask only for no overlap, at 390x844; at 340x640 the six-cylinder
+// row reached 8px into "Fin left", and on a rebreather at 412x915 the
+// bailout stood 1.4px from it (#255). Every dock button, for every cylinder
+// count and on a rebreather, at least 8px from every button of the pad, at
+// the six portrait sizes of rule 1 and at 412x915.
+test.describe('the dock against the D-pad', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  const SIZES = [[320, 568], [340, 640], [360, 640], [375, 553], [375, 667], [390, 844], [412, 915]];
+
+  /** The least distance from any dock button to any pad button, and the pair. */
+  const nearestDockToPad = (page) =>
+    page.evaluate(() => {
+      const boxes = (selector) =>
+        [...document.querySelectorAll(selector)]
+          .filter((element) => element.getClientRects().length > 0)
+          .map((element) => ({
+            label: element.getAttribute('aria-label') ?? element.textContent,
+            rect: element.getBoundingClientRect(),
+          }));
+      const dock = boxes('.wreck-dock button');
+      const pad = boxes('.wreck-controls button');
+      let nearest = { apart: Infinity, pair: '' };
+      for (const a of dock) {
+        for (const b of pad) {
+          const apart = Math.max(
+            a.rect.left - b.rect.right,
+            b.rect.left - a.rect.right,
+            a.rect.top - b.rect.bottom,
+            b.rect.top - a.rect.bottom,
+          );
+          if (apart < nearest.apart) nearest = { apart: Math.round(apart * 10) / 10, pair: `${a.label} <-> ${b.label}` };
+        }
+      }
+      const rows = new Set(dock.map((button) => Math.round(button.rect.top))).size;
+      return { ...nearest, dock: dock.length, pad: pad.length, rows };
+    });
+
+  const CASES = [['tec', 2], ['tec', 3], ['tec', 4], ['tec', 5], ['tec', 6], ['ccr', 0]];
+  for (const [mode, cylinders] of CASES) {
+    const name = mode === 'ccr' ? 'a rebreather' : `${cylinders} cylinders`;
+    test(`with ${name}, every dock button stands 8px clear of the pad on the narrowest phones`, async ({ page }) => {
+      if (mode === 'ccr') {
+        await startCcrDive(page);
+      } else {
+        await page.goto('/dist/');
+        await page.evaluate(() => window.localStorage.clear());
+        await acceptSafetyGate(page);
+        await page.locator('[data-setup-group=mode] [data-setup-option=tec]').check();
+        for (let i = 1; i < cylinders; i += 1) await page.locator('[data-setup-tank-add]').click();
+        await page.locator('[data-start-dive]').click();
+        await page.locator('[data-renderer=pixi] canvas').waitFor();
+        await descendTo(page, 1);
+      }
+      const dockButtons = mode === 'ccr' ? 3 : cylinders;
+      for (const [width, height] of SIZES) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const label = `${name} at ${width}x${height}`;
+        const measured = await nearestDockToPad(page);
+        // Soft, so a failure reports every size rather than its first.
+        expect.soft(measured.dock, `${label}: dock buttons shown`).toBe(dockButtons);
+        expect.soft(measured.pad, `${label}: pad buttons shown`).toBeGreaterThanOrEqual(5);
+        expect.soft(measured.apart, `${label}: ${measured.pair}`).toBeGreaterThanOrEqual(8);
+        // The rebreather row keeps its two rows from 340px up, as under the
+        // old cap: a third ran the dock into the HUD at 340x640 on the linux
+        // runners' fonts (the narrow-phone matrix below).
+        if (mode === 'ccr' && width >= 340) expect.soft(measured.rows, `${label}: dock rows`).toBeLessThanOrEqual(2);
+      }
+    });
+  }
+});
+
 // The active-cylinder readout (#163, HUD half). Until this row existed the
 // tests above had to read the save to learn which cylinder was breathed.
 test.describe('cylinder readout', () => {

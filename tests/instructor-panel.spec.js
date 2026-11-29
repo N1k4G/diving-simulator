@@ -101,11 +101,12 @@ const PIN_FRAMES = () => {
   };
 };
 
-/** The save of a dive under way, taken once its clock has run. */
-async function savedDive(page, mode) {
+/** The save of a dive under way, taken once its clock has run, with `cylinders` on a technical dive. */
+async function savedDive(page, mode, cylinders = 1) {
   await page.goto('/dist/');
   await page.locator('[data-accept-safety]').click();
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
+  for (let i = 1; i < cylinders; i += 1) await page.locator('[data-setup-tank-add]').click();
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await descendTo(page, 1);
@@ -142,7 +143,12 @@ async function hudHeightSettled(page) {
   await page.waitForFunction(() => {
     const side = document.querySelector('.wreck-side');
     const hud = document.querySelector('.wreck-hud');
-    return getComputedStyle(side).getPropertyValue('--wreck-hud-height').trim() === `${hud.offsetHeight}px`;
+    const dock = document.querySelector('.wreck-dock');
+    const style = getComputedStyle(side);
+    return (
+      style.getPropertyValue('--wreck-hud-height').trim() === `${hud.offsetHeight}px` &&
+      style.getPropertyValue('--wreck-dock-height').trim() === `${dock.offsetHeight}px`
+    );
   }, undefined, { polling: 50 });
 }
 
@@ -244,6 +250,40 @@ for (const mode of ['rec', 'ccr']) {
     });
   });
 }
+
+// Six cylinders on a technical dive wrap the dock to three rows below 356px
+// wide, its tallest on a phone held upright, where the panel stands below the
+// HUD across the side (#328). Without a hint: where one shows at 340x640 the
+// panel covers its last line on the linux runners' fonts, as at 320x568 on
+// win32 (docs/decisions.md rule 4, #271), which is the panel's place under the
+// HUD, not the dock's room.
+test.describe('in German, on a technical dive with six cylinders', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('the open panel stands 8 px clear of the dock however many rows it wraps to (#328)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const saved = await savedDive(page, 'tec', 6);
+    const pressureBar = 1.9;
+    Object.assign(saved.state, {
+      depthM: 9,
+      maxDepthM: 20,
+      verticalVelocityMpm: 0,
+      bcdGasSurfaceLiters: (7 + 2 - 3 - 5 * Math.pow(1 / pressureBar, 0.7)) * pressureBar,
+    });
+    await resume(page, saved, { hints: false });
+    await page.keyboard.press('l');
+    await expect(page.getByRole('region', { name: 'PHYSIK LIVE' })).toBeVisible();
+    await expect(page.locator('.wreck-tank')).toHaveCount(6);
+    for (const [width, height] of [[340, 640], [350, 700], [355, 740], [360, 640], [390, 844]]) {
+      await resizeTo(page, width, height);
+      expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+    }
+    // The case it is for: three rows of two at 340x640.
+    await resizeTo(page, 340, 640);
+    const rows = await page.locator('.wreck-tank').evaluateAll((buttons) => new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+    expect(rows).toBe(3);
+  });
+});
 
 /**
  * Where the panel meets the diver, at each route position given, facing

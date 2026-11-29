@@ -133,6 +133,24 @@ export function trackHudHeight(hud: HTMLElement, host: HTMLElement, under?: HTML
   return () => observer.disconnect();
 }
 
+/**
+ * Keeps the dock's height on `host` as `--wreck-dock-height`, so on a phone
+ * held upright the panel stops above the dock however many rows its
+ * cylinders wrap to, not only above the D-pad (diagnostic.css): six take
+ * three rows below 356px wide (#328). Written only when its size changes;
+ * returns the disconnect.
+ */
+export function trackDockHeight(dock: HTMLElement, host: HTMLElement): () => void {
+  if (typeof ResizeObserver === "undefined") {
+    return () => {};
+  }
+  const observer = new ResizeObserver(() => {
+    host.style.setProperty("--wreck-dock-height", `${dock.offsetHeight}px`);
+  });
+  observer.observe(dock);
+  return () => observer.disconnect();
+}
+
 /** Says, once, which way the panel was toggled (#138). */
 export function announceInstructor(elements: InstructorPanelElements, on: boolean, locale: SupportedLocale): void {
   elements.status.textContent = translate(locale, on ? "instructor.shown" : "instructor.hidden");
