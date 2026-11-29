@@ -365,6 +365,18 @@ test('a renderer start that never settles ends on the start error (#319)', async
   await expect(page.locator('[data-renderer]')).toHaveCount(0);
 });
 
+test('a renderer chunk that never arrives ends on the start error (#319)', async ({ page }) => {
+  // The renderer's own chunk, the largest the start loads, loaded before
+  // Pixi's init: it gets the same 15 s (src/app/wreck-app.ts).
+  await page.route('**/dist/assets/pixi-renderer-*', () => undefined);
+  await startDive(page);
+
+  const error = page.locator('[data-start-error]');
+  await expect(error).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#start-error-heading')).toBeFocused();
+  await expect(page.locator('[data-renderer]')).toHaveCount(0);
+});
+
 test('a dive starts though its sound never does (#319)', async ({ page }) => {
   // Where the browser has no audio output, Firefox's AudioContext.resume()
   // never settles (#319: on the CI runner, under Xvfb). The dive asks for its

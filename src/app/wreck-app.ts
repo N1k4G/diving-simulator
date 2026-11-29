@@ -24,6 +24,7 @@ import {
   createSelectedRenderer,
   type WreckZone,
 } from "../render/renderer";
+import { RENDERER_START_TIMEOUT_MS, settleWithin } from "../render/start-timeout";
 import {
   DIVE_COMPUTER_LOCALE,
   diveComputerText,
@@ -592,7 +593,11 @@ async function startWreckSimulation(
   // resume pending for good, and waiting on it left the player on an empty
   // dive shell with no error. Until it runs, a cue is not played (`play`).
   void audio.resume().catch((error: unknown) => console.error(error));
-  const renderer = await createSelectedRenderer();
+  // The renderer's chunk, the largest the start loads, gets the limit its
+  // start gets in `mount` (#319): one that never arrives fails as the start
+  // error rather than leaving the dive shell empty. One that arrives late was
+  // never mounted, so nothing of it is left to tear down.
+  const renderer = await settleWithin(createSelectedRenderer(), RENDERER_START_TIMEOUT_MS, () => undefined);
   // The dive and the factors it is planned with have to come from the same
   // place. Taking the state from the save and the factors from the setup
   // screen the reload had just drawn continued a 50/80 dive on 35/75: same

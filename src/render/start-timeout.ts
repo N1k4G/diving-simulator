@@ -1,6 +1,7 @@
 /**
- * How long the Pixi renderer's start may take before the dive gives up on it
- * and shows the start error (#319). A safeguard: the start CI once saw hang
+ * How long the renderer's chunk may take to load, and then its start, each,
+ * before the dive gives up on it and shows the start error (#319;
+ * `startWreckSimulation`, `PixiWreckRenderer.mount`). A safeguard: the start CI once saw hang
  * was waiting on the sound, not on Pixi (src/app/wreck-app.ts), but a chunk
  * that never arrives or a driver that never answers would hang it the same.
  *
