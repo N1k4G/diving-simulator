@@ -1993,7 +1993,14 @@ summary:focus-visible {
   }
 }
 
-@media (width > 720px) and (height > 600px) {
+/* A wide screen, and a stage up to 720px wide that is squarer than 58/74
+   (700x650, 600x700): there the camera holds its focus at the seabed's
+   depth less half the view, so a diver near the seabed is drawn in the
+   stage's lower half, at 700x650 at y 625 at 66m, and no line under the
+   diver is left for the panel (#335). Beside it, as on a wide screen, it
+   is clear at every depth: the camera leads the diver by the same 58m
+   across at every size (wreckViewAround). */
+@media (width > 720px) and (height > 600px), (height > 600px) and (aspect-ratio > 58 / 74) {
   .instructor-panel {
     position: absolute;
     top: 0.5rem;
@@ -2037,14 +2044,40 @@ summary:focus-visible {
   }
 }
 
-@media (width <= 720px) and (height > 600px) {
-  /* Below the hint too while one shows (trackHintBottom): in the narrow
-     column beside the HUD the longest German hint reached past the HUD on
-     the linux runners' fonts at 340x640, and the panel covered its last
-     line (#271). */
+/* Below 40rem the left panel right of the HUD would be under 10rem wide
+   (72px at 500x620). On such a squarer stage it stands under the HUD
+   instead, and under the hint while one shows, across to 0.6 of the stage,
+   where the diver's body, past 0.617 while the panel stands at the left,
+   never is (#335). The hint keeps its place right of the HUD. */
+@media (width < 40rem) and (height > 600px) and (aspect-ratio > 58 / 74) {
+  [data-instructor-side="left"] .instructor-panel {
+    --instructor-top: max(var(--wreck-hud-height, 0px) + 0.5rem, var(--wreck-hint-bottom, 0px) + 0.5rem);
+
+    top: var(--instructor-top);
+    left: 0;
+    width: min(20rem, 60% + 0.25rem);
+    max-height: calc(100% - var(--instructor-top) - max(7rem, var(--wreck-dock-height, 0px) + 0.5rem));
+  }
+
+  .has-instructor[data-instructor-side="left"] .onboarding-hint {
+    left: calc(var(--wreck-gutter) + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) + var(--wreck-hud-extent) + 0.5rem);
+  }
+}
+
+/* A phone held upright, a stage up to 720px wide and taller than 74/58 of
+   its width: the camera shows more than the scene's 74m of height (-6 to
+   68) there and follows the diver down from the sky and never further
+   (#240, createCameraTransform), so the diver is never drawn below the
+   stage's middle, and its body never more than 0.62m, 1.07vw, below that.
+   The panel stands under that line, under the HUD and, while one shows,
+   under the hint (trackHintBottom): in the narrow column beside the HUD the
+   longest German hint reached past the HUD on the linux runners' fonts at
+   340x640, and the panel covered its last line (#271). A squarer stage
+   has the panel beside the diver (above, #335). */
+@media (width <= 720px) and (height > 600px) and (aspect-ratio <= 58 / 74) {
   .instructor-panel {
     --instructor-top: max(
-      50vh + 30.38vw + 0.5rem - var(--wreck-side-top) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
+      50vh + 1.07vw + 0.5rem - var(--wreck-side-top) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
       var(--wreck-hud-height, 0px) + 0.5rem,
       var(--wreck-hint-bottom, 0px) + 0.5rem
     );
@@ -2059,24 +2092,6 @@ summary:focus-visible {
        wraps to (trackDockHeight): six cylinders take three rows below 356px
        wide (#328), and the pad's room alone ran the panel 36px under them. */
     max-height: calc(100% - var(--instructor-top) - max(7rem, var(--wreck-dock-height, 0px) + 0.5rem));
-  }
-}
-
-/* Where the camera shows more than the scene's 74m of height (-6 to 68),
-   a stage taller than 74/58 of its width, as every phone's in portrait is,
-   it follows the diver down from the sky and never further (#240,
-   createCameraTransform): the diver is never drawn below the stage's
-   middle, and its body never more than 0.62m, 1.07vw, below that. The term
-   above dates from the camera that held the scene's middle, 17m, there,
-   and kept the panel 30vw lower than the diver is (#271). A squarer stage
-   keeps it. */
-@media (width <= 720px) and (height > 600px) and (max-aspect-ratio: 58 / 74) {
-  .instructor-panel {
-    --instructor-top: max(
-      50vh + 1.07vw + 0.5rem - var(--wreck-side-top) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
-      var(--wreck-hud-height, 0px) + 0.5rem,
-      var(--wreck-hint-bottom, 0px) + 0.5rem
-    );
   }
 }
 
