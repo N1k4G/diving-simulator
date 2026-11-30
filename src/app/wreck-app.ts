@@ -284,6 +284,7 @@ export async function renderWreckApplication(
   let accepted = false;
   const mount = (methodologyOpen: boolean): HTMLElement => {
     const gate = createSafetyGate(locale, {
+      review: false,
       methodologyOpen,
       // Redrawn in place in the other language, so the reader can read what
       // they accept in it; an open methodology stays open, and the focus
@@ -295,7 +296,7 @@ export async function renderWreckApplication(
         const open = gate.querySelector("details")?.open ?? false;
         mount(open).querySelector<HTMLElement>("[data-safety-locale]")?.focus();
       },
-      onAccept: () => {
+      onAction: () => {
         if (accepted) return;
         accepted = true;
         for (const control of gate.querySelectorAll("button")) {
@@ -366,6 +367,7 @@ function showSetupScreen(
   startLocale: SupportedLocale,
   initialSetup?: DiveSetup,
   savedDive: SaveGame | null = null,
+  fromSafetyReview = false,
 ): void {
   // The language switch (#169) changes it here; the dive, its screens and
   // the next setup screen take it from here.
@@ -407,6 +409,15 @@ function showSetupScreen(
       locale = next;
       changeLocale(services, next);
     },
+    // The safety text after the gate (#305), and back to this screen as it
+    // stands: its settings, the language, a saved dive still on offer.
+    onSafety: (setup) => {
+      dispose();
+      showSafetyReview(services, root, locale, (reviewLocale) =>
+        showSetupScreen(services, root, reviewLocale, setup, pending, true),
+      );
+    },
+    ...(fromSafetyReview ? { initialFocus: "safety" as const } : {}),
     onStart: (setup) => {
       dispose();
       if (!isRenderableSite(setup.siteId)) {
@@ -466,11 +477,49 @@ function renderUnavailableSite(
   heading.focus();
 }
 
+/**
+ * The safety text after the gate (#305): the gate's own screen, its
+ * methodology open and its language switch working, with Back to the setup
+ * screen in place of Accept. Nothing is accepted or stored here but the
+ * language. `back` gets the language the reader leaves in.
+ */
+function showSafetyReview(
+  services: AppServices,
+  root: HTMLElement,
+  startLocale: SupportedLocale,
+  back: (locale: SupportedLocale) => void,
+): void {
+  let locale = startLocale;
+  const mount = (methodologyOpen: boolean): HTMLElement => {
+    const screen = createSafetyGate(locale, {
+      review: true,
+      methodologyOpen,
+      onSwitchLocale: () => {
+        locale = nextLocale(locale);
+        changeLocale(services, locale);
+        const open = screen.querySelector("details")?.open ?? false;
+        mount(open).querySelector<HTMLElement>("[data-safety-locale]")?.focus();
+      },
+      onAction: () => back(locale),
+    });
+    root.replaceChildren(screen);
+    return screen;
+  };
+  // A screen that replaces another, so focus moves to its heading (#311).
+  mount(true).querySelector<HTMLElement>("#safety-heading")?.focus();
+}
+
 interface SafetyGateOptions {
+  /**
+   * The safety text reached from the setup screen (#305): Back in place of
+   * Accept, and the heading a focus target, as the screen replaces another.
+   */
+  readonly review: boolean;
   /** The methodology is drawn open, as it was before a language switch. */
   readonly methodologyOpen: boolean;
   readonly onSwitchLocale: () => void;
-  readonly onAccept: () => void;
+  /** Accept on the first-run gate, Back on the review. */
+  readonly onAction: () => void;
 }
 
 function createSafetyGate(
@@ -480,6 +529,7 @@ function createSafetyGate(
   const gate = document.createElement("section");
   gate.className = "safety-gate";
   gate.setAttribute("aria-labelledby", "safety-heading");
+  if (options.review) gate.dataset.safetyReview = "true";
 
   // The setup screen's language switch, offered here too so a first-time
   // reader reads the safety text in their language before accepting it: a
@@ -503,6 +553,8 @@ function createSafetyGate(
     translate(locale, "wreck.safety.heading"),
   );
   heading.id = "safety-heading";
+  // Focused as the review opens (#311), never in the tab order.
+  if (options.review) heading.tabIndex = -1;
   const summary = createElement(
     "p",
     "safety-summary",
@@ -534,19 +586,25 @@ function createSafetyGate(
 
   const actions = document.createElement("div");
   actions.className = "safety-actions";
-  const accept = document.createElement("button");
-  accept.type = "button";
-  accept.dataset.acceptSafety = "true";
-  accept.className = "primary-action";
-  accept.textContent = translate(locale, "wreck.safety.accept");
-  accept.addEventListener("click", options.onAccept);
+  const action = document.createElement("button");
+  action.type = "button";
+  action.className = "primary-action";
+  if (options.review) {
+    // Back to the setup screen, in the words of the unavailable site's Back.
+    action.dataset.safetyBack = "true";
+    action.textContent = translate(locale, "setup.unavailableSite.back");
+  } else {
+    action.dataset.acceptSafety = "true";
+    action.textContent = translate(locale, "wreck.safety.accept");
+  }
+  action.addEventListener("click", options.onAction);
   // No second action beside it. This used to link to
   // /src/diving-simulator.html, which only resolves when the legacy client is
   // served from the same origin — in a dist/-only package, and so in any
   // Capacitor build, it is a dead link on the first screen a player sees
   // (#161, #137 §4.8). The legacy client stays reachable at its own URL for as
   // long as it is deployed; it is not this shell's job to advertise it.
-  actions.append(accept);
+  actions.append(action);
 
   gate.append(language, eyebrow, heading, summary, notices, methodology, actions);
   return gate;
