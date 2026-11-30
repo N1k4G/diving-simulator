@@ -168,7 +168,11 @@ test.describe('the notice on phones', () => {
           }
         }
       });
-      return { found, onScreen, content, meets, pairs };
+      // The panel starts 8 px below a shown hint (#271): a hint that comes or
+      // goes between the two layouts moves it, so they are compared only
+      // with the same hint shown.
+      const hint = document.querySelector('[data-onboarding-hint]')?.textContent ?? '';
+      return { found, onScreen, content, meets, pairs, hint };
     });
 
   const twoFrames = (page) =>
@@ -203,16 +207,22 @@ test.describe('the notice on phones', () => {
       await expect(sentence(page)).toHaveText(NOT_SAVING_DE);
       const problems = [];
       const check = async (label, form) => {
-        await twoFrames(page);
-        const shownNow = await layout(page);
+        let shownNow;
+        let without;
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          await twoFrames(page);
+          shownNow = await layout(page);
+          await asIfEmpty(page, true);
+          await twoFrames(page);
+          without = await layout(page);
+          await asIfEmpty(page, false);
+          if (shownNow.hint === without.hint) break;
+        }
+        if (shownNow.hint !== without.hint) problems.push(`${label}: a hint came or went between the two layouts five times`);
         if (!shownNow.onScreen) problems.push(`${label}: off screen`);
         for (const [what, px] of Object.entries(shownNow.found)) problems.push(`${label}: ${px}px over ${what}`);
         const seen = await shownForm(page);
         if (seen !== form) problems.push(`${label}: shows ${seen || 'nothing'}, not ${form}`);
-        await asIfEmpty(page, true);
-        await twoFrames(page);
-        const without = await layout(page);
-        await asIfEmpty(page, false);
         const pushed = shownNow.pairs.filter((pair) => !without.pairs.includes(pair));
         if (pushed.length > 0) problems.push(`${label}: controls meet: ${pushed.join('; ')}`);
         if (shownNow.content === null) return;

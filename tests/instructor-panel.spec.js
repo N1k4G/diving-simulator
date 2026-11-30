@@ -134,20 +134,27 @@ async function resume(page, saved, { live = false, hints = true } = {}) {
 }
 
 /**
- * Waits until the HUD's height on the side, which places the panel on a
- * phone (trackHudHeight), is the HUD's height now: a ResizeObserver writes
- * it after the layout a resize starts. Polled on a timer, as some cases step
- * the page's animation frames by hand.
+ * Waits until the HUD's and the dock's heights on the side, and where the
+ * onboarding hint ends (#271), which place the panel on a phone
+ * (trackHudHeight, trackDockHeight, trackHintBottom), are theirs now: a
+ * ResizeObserver writes them after the layout a resize starts, so where the
+ * HUD and the dock keep their heights, the hint's end alone says it has run.
+ * Polled on a timer, as some cases step the page's animation frames by hand.
  */
 async function hudHeightSettled(page) {
   await page.waitForFunction(() => {
     const side = document.querySelector('.wreck-side');
     const hud = document.querySelector('.wreck-hud');
     const dock = document.querySelector('.wreck-dock');
+    const hint = document.querySelector('[data-onboarding-hint]');
     const style = getComputedStyle(side);
+    const hintBottom = hint.textContent === ''
+      ? ''
+      : `${Math.ceil(hint.getBoundingClientRect().bottom - side.getBoundingClientRect().top)}px`;
     return (
       style.getPropertyValue('--wreck-hud-height').trim() === `${hud.offsetHeight}px` &&
-      style.getPropertyValue('--wreck-dock-height').trim() === `${dock.offsetHeight}px`
+      style.getPropertyValue('--wreck-dock-height').trim() === `${dock.offsetHeight}px` &&
+      style.getPropertyValue('--wreck-hint-bottom').trim() === hintBottom
     );
   }, undefined, { polling: 50 });
 }
@@ -180,9 +187,12 @@ function layoutProblems() {
         topmost(cell, x, r.top + r.height / 2, `${cell.parentElement.dataset.hudMetric} ${cell.tagName}`);
       }
     }
+    // A hint not drawn (a rebreather's on a short screen held upright, under
+    // the open panel) is asserted by the test itself.
+    const drawn = hint.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(hint);
-    for (const line of range.getClientRects()) {
+    for (const line of drawn.width * drawn.height > 1 ? range.getClientRects() : []) {
       topmost(hint, line.left + line.width / 2, line.top + line.height / 2, 'a line of the hint');
     }
     const heading = document.querySelector('.instructor-heading').getBoundingClientRect();
@@ -243,13 +253,93 @@ for (const mode of ['rec', 'ccr']) {
       await expect(row(page, 'gas')).toHaveText(mode === 'ccr' ? /^MOD — \| END 9\sm \| N 0\s%$/ : /^MOD 57\sm \| END 9\sm \| N 0\s%$/);
       await expect(panel(page).locator('[data-instructor-row="pressure"] dt')).toHaveText('Umgebungsdruck');
       await expect(page.locator('[data-onboarding-hint]')).toContainText('Sicherheitsstopp');
-      for (const [width, height] of [[844, 390], [667, 375], [390, 844], [360, 640], [1280, 720]]) {
+      // 340x640: in the column beside the HUD the hint reaches past the HUD
+      // on the linux runners' fonts; 320x568: under the HUD, beside Learn, it
+      // is taller than Learn. The panel starts below it (#271). Under a
+      // rebreather's HUD at 320x568 there is no room below it: the panel
+      // takes its place, and the hint is not drawn but still announced.
+      for (const [width, height] of [[844, 390], [667, 375], [390, 844], [375, 667], [360, 640], [340, 640], [320, 568], [1280, 720]]) {
         await resizeTo(page, width, height);
         expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+        const hint = page.locator('[data-onboarding-hint]');
+        await expect(hint, `${width}x${height}`).toContainText('Sicherheitsstopp');
+        await expect(hint).toHaveAttribute('role', 'status');
+        const box = await hint.boundingBox();
+        const notDrawn = mode === 'ccr' && width === 320 && height === 568;
+        expect(box.width * box.height > 1, `${width}x${height}: the hint drawn`).toBe(!notDrawn);
       }
     });
   });
 }
+
+/** The HUD's rows on screen, by name. */
+const shownRows = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.wreck-hud > div')]
+      .filter((element) => element.getClientRects().length > 0)
+      .map((element) => element.dataset.hudMetric));
+
+const CYLINDER_ROWS = ['cylinder', 'oxygenCylinder', 'diluentCylinder'];
+const LOOP_ROWS = ['setpoint', 'loopPo2', 'scrubber'];
+
+// A rebreather's HUD left the open panel its padding alone, 24 px, between
+// the HUD and the dock at 340x640 and 360x640 (#271). There it takes the
+// cylinder rows' place, as the onboarding hint does on a short screen
+// (#258), never a loop row's (owner, 2026-11-15), and only while no
+// warning shows and no row is in its danger state.
+test.describe('in German, on a ccr dive on the narrowest phones', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('the open panel takes the cylinder rows\' place, never a loop row\'s, and has room for its rows', async ({ page }) => {
+    test.setTimeout(120_000);
+    const saved = await savedDive(page, 'ccr');
+    Object.assign(saved.state, { depthM: 9, maxDepthM: 20, verticalVelocityMpm: 0 });
+    await resume(page, saved, { hints: false });
+    await resizeTo(page, 390, 844);
+    const all = await shownRows(page);
+    expect(all).toEqual(expect.arrayContaining([...LOOP_ROWS, ...CYLINDER_ROWS]));
+    await page.keyboard.press('l');
+    await expect(page.getByRole('region', { name: 'PHYSIK LIVE' })).toBeVisible();
+    // Taller, there is room: every row stays.
+    await hudHeightSettled(page);
+    expect(await shownRows(page)).toEqual(all);
+    for (const [width, height] of [[340, 640], [360, 640], [375, 667]]) {
+      await resizeTo(page, width, height);
+      expect(await shownRows(page), `${width}x${height}`).toEqual(all.filter((id) => !CYLINDER_ROWS.includes(id)));
+      expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+      // Its heading and its first row whole, where it had its padding alone;
+      // the rest scrolls.
+      const room = await panel(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return element.querySelector('[data-instructor-row="pressure"]').getBoundingClientRect().bottom <= box.bottom;
+      });
+      expect(room, `${width}x${height}`).toBe(true);
+    }
+    // Closed, the rows are back.
+    await page.keyboard.press('l');
+    await expect(panel(page)).toBeHidden();
+    await hudHeightSettled(page);
+    expect(await shownRows(page)).toEqual(all);
+  });
+
+  test('with its O2 cylinder low, the open panel hides no row', async ({ page }) => {
+    test.setTimeout(120_000);
+    const saved = await savedDive(page, 'ccr');
+    Object.assign(saved.state, { depthM: 9, maxDepthM: 20, verticalVelocityMpm: 0 });
+    saved.state.ccr.oxygenCylinderPressureBar = 25;
+    await resume(page, saved, { hints: false });
+    await expect(page.locator('.wreck-hud [data-hud-metric="oxygenCylinder"]')).toHaveAttribute('data-danger', '');
+    await resizeTo(page, 390, 844);
+    const all = await shownRows(page);
+    await page.keyboard.press('l');
+    await expect(panel(page)).toBeVisible();
+    for (const [width, height] of [[340, 640], [375, 667]]) {
+      await resizeTo(page, width, height);
+      expect(await shownRows(page), `${width}x${height}`).toEqual(all);
+      expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+    }
+  });
+});
 
 // Six cylinders on a technical dive wrap the dock to three rows below 356px
 // wide, its tallest on a phone held upright, where the panel stands below the
@@ -294,10 +384,12 @@ test.describe('in German, on a technical dive with six cylinders', () => {
  * around the -40 to 200 m site, and depth -6 to
  * 68, or following the diver down from the sky where the view is taller; its body
  * (src/render/pixi-renderer.ts) from 2.15 m behind its centre to 1.2 m ahead,
- * 0.53 m above to 0.62 m below. With `unclampedOnly`, a position and facing
- * whose focus the bounds hold is left out.
+ * 0.53 m above to 0.62 m below. With `side`, only the positions and facings
+ * where a wide screen's panel may stand on that side (instructorSide,
+ * src/app/instructor-panel.ts): at the right while no part of the body is
+ * more than 0.25 m past 0.675 of the stage, at the left once any is past it.
  */
-function panelOverDiver([positions, unclampedOnly]) {
+function panelOverDiver([positions, side = null]) {
   const viewport = document.querySelector('[data-wreck-viewport]').getBoundingClientRect();
   const panel = document.querySelector('[data-instructor-panel]').getBoundingClientRect();
   const scale = viewport.width / 58;
@@ -309,7 +401,9 @@ function panelOverDiver([positions, unclampedOnly]) {
     for (const facing of [1, -1]) {
       const wantedX = positionM + facing * 8;
       const focusX = clamp(wantedX, -21, 181, 80);
-      if (unclampedOnly && focusX !== wantedX) continue;
+      const bodyRightM = positionM - (focusX - 29) + (facing > 0 ? 1.2 : 2.15);
+      if (side === 'right' && bodyRightM > 0.675 * 58 + 0.25) continue;
+      if (side === 'left' && bodyRightM <= 0.675 * 58) continue;
       probed += 1;
       for (let depthM = 0; depthM <= 66; depthM += 1) {
         const focusY = clamp(depthM, -6 + halfHeightM, 68 - halfHeightM, Math.max(-6 + halfHeightM, depthM));
@@ -339,23 +433,41 @@ test('the panel stands over no part of the diver wherever the camera leads it, e
   await expect(page.locator('.wreck-hud [data-hud-metric="zone"] dd')).toHaveText('Vehicle deck');
   await page.keyboard.press('l');
   await expect(panel(page)).toBeVisible();
-  // Wide screens: every position where the camera's focus is free, x -29 to
-  // 173 facing right and x -13 to 189 facing left. Where the bounds hold it,
-  // the diver drifts towards the stage's edges, under the HUD or this panel:
-  // that range is #271's, so it is not probed here.
-  for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+  await expect(page.locator('.wreck-shell')).toHaveAttribute('data-instructor-side', 'right');
+  // Wide screens, the panel at the stage's right: every position up to the
+  // far end's x 190 facing right and x 189 facing left, where the camera
+  // holds its focus and the diver drifts right (#271). At the near end it
+  // drifts left, under the HUD, which is older than the panel.
+  const WIDE = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080], [800, 700]];
+  for (const [width, height] of WIDE) {
     await resizeTo(page, width, height);
-    const { probed, hits } = await page.evaluate(panelOverDiver, [ROUTE_M, true]);
-    expect(probed, `${width}x${height}`).toBe(203 + 203);
+    const { probed, hits } = await page.evaluate(panelOverDiver, [ROUTE_M, 'right']);
+    expect(probed, `${width}x${height}`).toBe(231 + 230);
     expect(hits, `${width}x${height}`).toEqual([]);
     expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
   }
-  // Phones in portrait: the panel is below the diver's deepest line, so the
+  // Phones in portrait: the panel is below the diver's lowest line, so the
   // whole route, wherever the camera holds its focus sideways.
-  for (const [width, height] of [[390, 844], [360, 640]]) {
+  for (const [width, height] of [[390, 844], [375, 667], [360, 640], [340, 640]]) {
     await resizeTo(page, width, height);
     const { probed, hits } = await page.evaluate(panelOverDiver, [ROUTE_M, false]);
     expect(probed, `${width}x${height}`).toBe(2 * ROUTE_M.length);
+    expect(hits, `${width}x${height}`).toEqual([]);
+    expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+  }
+
+  // At the route's far end the panel stands at the stage's left, clear of
+  // the diver at every position from which it stands there (#271).
+  Object.assign(saved.session, { routePositionM: 199, facing: -1 });
+  Object.assign(saved.state, { depthM: 12, maxDepthM: 32 });
+  await resume(page, saved, { hints: false });
+  await page.keyboard.press('l');
+  await expect(panel(page)).toBeVisible();
+  await expect(page.locator('.wreck-shell')).toHaveAttribute('data-instructor-side', 'left');
+  for (const [width, height] of WIDE) {
+    await resizeTo(page, width, height);
+    const { probed, hits } = await page.evaluate(panelOverDiver, [ROUTE_M, 'left']);
+    expect(probed, `${width}x${height}`).toBe(11 + 11);
     expect(hits, `${width}x${height}`).toEqual([]);
     expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
   }
