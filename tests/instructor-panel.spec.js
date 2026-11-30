@@ -441,9 +441,10 @@ test('the panel stands over no part of the diver wherever the camera leads it, e
   // far end's x 190 facing right and x 189 facing left, where the camera
   // holds its focus and the diver drifts right (#271). At the near end it
   // drifts left, under the HUD, which is older than the panel. Stages up to
-  // 720 px wide that are squarer than 58/74 have it there too: the camera
-  // draws a diver near the seabed in their lower half (#335).
-  const WIDE = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080], [800, 700], [720, 900], [700, 650], [600, 700], [500, 620]];
+  // 720 px wide that are squarer than 58/74, or exactly that (580x740), have
+  // it there too: the camera draws a diver near the seabed in their lower
+  // half (#335).
+  const WIDE = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080], [800, 700], [720, 900], [700, 650], [600, 700], [500, 620], [580, 740]];
   for (const [width, height] of WIDE) {
     await resizeTo(page, width, height);
     const { probed, hits } = await page.evaluate(panelOverDiver, [ROUTE_M, 'right']);
@@ -575,6 +576,15 @@ test.describe('by touch, on a squarer stage up to 720 px wide', () => {
       for (const [width, height] of [[720, 900], [700, 650], [600, 700], [500, 620]]) {
         await resizeTo(page, width, height);
         expect(await page.evaluate(layoutProblems), `${side} ${width}x${height}`).toEqual([]);
+        // Beside the diver it takes no HUD row's place, as on a wide screen;
+        // under the HUD, at the left below 640 px, the cylinder rows', as on
+        // a phone, never a loop row's.
+        const rows = await shownRows(page);
+        expect(rows, `${side} ${width}x${height}`).toEqual(expect.arrayContaining(LOOP_ROWS));
+        const underHud = side === 'left' && width < 640;
+        for (const row of CYLINDER_ROWS.filter((name) => name !== 'cylinder')) {
+          expect(rows.includes(row), `${side} ${width}x${height}: ${row}`).toBe(!underHud);
+        }
         const box = await panel(page).boundingBox();
         expect(box.width, `${side} ${width}x${height}: the panel's width`).toBeGreaterThanOrEqual(120);
         expect(box.height, `${side} ${width}x${height}: the panel's height`).toBeGreaterThanOrEqual(120);

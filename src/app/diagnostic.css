@@ -1283,7 +1283,8 @@ summary:focus-visible {
 }
 
 /* An open gas page takes the notice's place, and so does the instructor
-   panel where it stands under the HUD (a phone, a short screen), as
+   panel where it stands under the HUD (a phone, a short screen, and at
+   the left of a squarer stage below 40rem, #335, further down), as
    legacy's information pages take its dive computer's lower box. There a
    page shares the column's height with the dock and the D-pad to the
    pixel, and even the opening words left it nothing (a technical dive's
@@ -1302,7 +1303,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-@media (width <= 720px), (height <= 600px) {
+@media (width <= 720px) and (aspect-ratio < 58 / 74), (height <= 600px) {
   .wreck-column:has(> .instructor-panel:not([hidden])) > .persistence-notice:not(:empty) {
     position: absolute;
     width: 1px;
@@ -1997,10 +1998,12 @@ summary:focus-visible {
    (700x650, 600x700): there the camera holds its focus at the seabed's
    depth less half the view, so a diver near the seabed is drawn in the
    stage's lower half, at 700x650 at y 625 at 66m, and no line under the
-   diver is left for the panel (#335). Beside it, as on a wide screen, it
+   diver is left for the panel (#335). At exactly 58/74 the view is the
+   scene's 74m and the focus is held at 31m, where a diver at 55m is drawn
+   in the lower half too (580x740), so that ratio is here as well. Beside it, as on a wide screen, it
    is clear at every depth: the camera leads the diver by the same 58m
    across at every size (wreckViewAround). */
-@media (width > 720px) and (height > 600px), (height > 600px) and (aspect-ratio > 58 / 74) {
+@media (width > 720px) and (height > 600px), (height > 600px) and (aspect-ratio >= 58 / 74) {
   .instructor-panel {
     position: absolute;
     top: 0.5rem;
@@ -2049,7 +2052,7 @@ summary:focus-visible {
    instead, and under the hint while one shows, across to 0.6 of the stage,
    where the diver's body, past 0.617 while the panel stands at the left,
    never is (#335). The hint keeps its place right of the HUD. */
-@media (width < 40rem) and (height > 600px) and (aspect-ratio > 58 / 74) {
+@media (width < 40rem) and (height > 600px) and (aspect-ratio >= 58 / 74) {
   [data-instructor-side="left"] .instructor-panel {
     --instructor-top: max(var(--wreck-hud-height, 0px) + 0.5rem, var(--wreck-hint-bottom, 0px) + 0.5rem);
 
@@ -2061,6 +2064,26 @@ summary:focus-visible {
 
   .has-instructor[data-instructor-side="left"] .onboarding-hint {
     left: calc(var(--wreck-gutter) + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) + var(--wreck-hud-extent) + 0.5rem);
+  }
+
+  /* Under the HUD it takes the places a phone's panel takes there (#271,
+     #282, further down and above): a rebreather's O2, diluent and Loop
+     cylinder rows while no warning shows and no row is in its danger
+     state (140px at 500x620 with them gone, 12px with them), and the
+     notice's, which leaves the flow and stays the status region. */
+  .wreck-shell[data-instructor-side="left"]:has(.instructor-panel:not([hidden])):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
+    display: none;
+  }
+
+  [data-instructor-side="left"] .wreck-column:has(> .instructor-panel:not([hidden])) > .persistence-notice:not(:empty) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -2074,7 +2097,7 @@ summary:focus-visible {
    longest German hint reached past the HUD on the linux runners' fonts at
    340x640, and the panel covered its last line (#271). A squarer stage
    has the panel beside the diver (above, #335). */
-@media (width <= 720px) and (height > 600px) and (aspect-ratio <= 58 / 74) {
+@media (width <= 720px) and (height > 600px) and (aspect-ratio < 58 / 74) {
   .instructor-panel {
     --instructor-top: max(
       50vh + 1.07vw + 0.5rem - var(--wreck-side-top) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
@@ -2106,7 +2129,7 @@ summary:focus-visible {
    while no warning shows and no HUD row is in its danger state, so a low
    cylinder brings its row back at once; the rows come back as the panel
    closes. Open circuit keeps every row: it has room. */
-@media (width <= 360px) and (height > 600px) and (orientation: portrait), (width <= 720px) and (600px < height <= 700px) and (orientation: portrait) {
+@media (width <= 360px) and (height > 600px) and (orientation: portrait), (width <= 720px) and (600px < height <= 700px) and (orientation: portrait) and (aspect-ratio < 58 / 74) {
   .wreck-shell:has(.instructor-panel:not([hidden])):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
     display: none;
   }

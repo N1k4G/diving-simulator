@@ -115,7 +115,9 @@ test('a save the store refuses mid-dive shows the notice in English; a save take
 test.describe('the notice on phones', () => {
   test.use({ viewport: { width: 390, height: 844 }, locale: 'de-DE', hasTouch: true });
 
-  const SIZES = [[320, 568], [360, 640], [375, 667], [360, 740], [390, 844], [667, 375]];
+  // 700x650 and 580x740: squarer than 58/74, or exactly that, where the
+  // instructor panel stands beside the diver, not under the HUD (#335).
+  const SIZES = [[320, 568], [360, 640], [375, 667], [360, 740], [390, 844], [667, 375], [700, 650], [580, 740]];
   /** Sub-pixel rounding between two layouts of the same page. */
   const TOLERANCE_PX = 1;
 
@@ -250,7 +252,10 @@ test.describe('the notice on phones', () => {
         if (await learn.isVisible()) {
           await page.keyboard.press('l');
           await expect(page.locator('[data-instructor-panel]')).toBeVisible();
-          await check(`${label} Learn`, '');
+          // Under the HUD it takes the notice's place; beside the diver, on a
+          // squarer stage, the notice stays (#335).
+          const besideDiver = height > 600 && width * 74 >= height * 58;
+          await check(`${label} Learn`, besideDiver ? (height < 800 ? 'opening' : 'sentence') : '');
           await page.keyboard.press('l');
           await expect(page.locator('[data-instructor-panel]')).toBeHidden();
         }
