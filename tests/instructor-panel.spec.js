@@ -344,6 +344,86 @@ test.describe('in German, on a ccr dive on the narrowest phones', () => {
   });
 });
 
+// A short screen held upright, by touch, on a rebreather: under its twelve
+// rows, Learn and the dock the open panel had its padding alone, 25 px and
+// no row, 12 px from the BCD's inflate button at 375x553 on win32 fonts
+// (#339). It takes the cylinder rows' place, as on a narrow phone (#271);
+// while a warning or a danger row shows, every row stays (#258) and the
+// panel is not drawn, still its region.
+test.describe('by touch, in German, on a ccr dive on a short screen held upright', () => {
+  test.use({ locale: 'de-DE', viewport: { width: 375, height: 553 }, hasTouch: true });
+
+  const SHORT = [[375, 553], [320, 568]];
+  const drawn = (page) => panel(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width * box.height > 1;
+  });
+
+  test('the open panel takes the cylinder rows\' place and has room for its heading', async ({ page }) => {
+    test.setTimeout(120_000);
+    const saved = await savedDive(page, 'ccr');
+    Object.assign(saved.state, { depthM: 9, maxDepthM: 20, verticalVelocityMpm: 0 });
+    await resume(page, saved, { hints: false });
+    await expect(page.locator('.wreck-controls')).toBeVisible();
+    await resizeTo(page, 390, 844);
+    const all = await shownRows(page);
+    await toggle(page).tap();
+    await expect(panel(page)).toBeVisible();
+    for (const [width, height] of SHORT) {
+      await resizeTo(page, width, height);
+      expect(await shownRows(page), `${width}x${height}`).toEqual(all.filter((id) => !CYLINDER_ROWS.includes(id)));
+      expect(await drawn(page), `${width}x${height}`).toBe(true);
+      expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
+      // Its heading whole, where it had its padding alone (25 px at
+      // 375x553); its rows scroll under it.
+      const room = await panel(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const heading = element.querySelector('.instructor-heading').getBoundingClientRect();
+        return {
+          heading: heading.bottom <= box.bottom - parseFloat(getComputedStyle(element).paddingBottom),
+          scrolls: element.scrollHeight > element.clientHeight && getComputedStyle(element).overflowY === 'auto',
+          height: Math.round(box.height),
+        };
+      });
+      expect(room.heading, `${width}x${height}: the heading whole`).toBe(true);
+      expect(room.scrolls, `${width}x${height}: the rows scroll`).toBe(true);
+      expect(room.height, `${width}x${height}: the panel's height`).toBeGreaterThanOrEqual(60);
+    }
+    await toggle(page).tap();
+    await expect(panel(page)).toBeHidden();
+    await hudHeightSettled(page);
+    expect(await shownRows(page)).toEqual(all);
+  });
+
+  test('with its O2 cylinder low every row stays and the open panel is not drawn, still its region', async ({ page }) => {
+    test.setTimeout(120_000);
+    const saved = await savedDive(page, 'ccr');
+    Object.assign(saved.state, { depthM: 9, maxDepthM: 20, verticalVelocityMpm: 0 });
+    saved.state.ccr.oxygenCylinderPressureBar = 25;
+    await resume(page, saved, { hints: false });
+    await expect(page.locator('.wreck-hud [data-hud-metric="oxygenCylinder"]')).toHaveAttribute('data-danger', '');
+    await expect(page.locator('.wreck-controls')).toBeVisible();
+    await resizeTo(page, 390, 844);
+    const all = await shownRows(page);
+    await toggle(page).tap();
+    await expect(panel(page)).toBeVisible();
+    expect(await drawn(page)).toBe(true);
+    for (const [width, height] of SHORT) {
+      await resizeTo(page, width, height);
+      expect(await shownRows(page), `${width}x${height}`).toEqual(all);
+      expect(await drawn(page), `${width}x${height}`).toBe(false);
+      // Still the region a screen reader reads, with its values.
+      await expect(page.getByRole('region', { name: 'PHYSIK LIVE' })).toBeAttached();
+      await expect(row(page, 'pressure')).toHaveText('1,90 bar');
+      await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    }
+    // Where there is room it is drawn again.
+    await resizeTo(page, 390, 844);
+    expect(await drawn(page)).toBe(true);
+    expect(await page.evaluate(layoutProblems)).toEqual([]);
+  });
+});
+
 // Six cylinders on a technical dive wrap the dock to three rows below 356px
 // wide, its tallest on a phone held upright, where the panel stands below the
 // HUD across the side (#328). Without a hint: where one shows at 340x640 the
