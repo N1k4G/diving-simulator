@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate, descendTo } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, descendTo, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 // The resume flow (#191). Legacy offers a saved dive on its gas setup with a
 // banner, Resume or Discard (src/game-loop.js _updateResumeBanner,
@@ -48,7 +48,11 @@ async function technicalSave(page) {
   return saved;
 }
 
-/** Leaves the dive, writes `saved`, and reloads to the gate. */
+/**
+ * Leaves the dive, writes `saved`, and reloads. The gate was accepted as the
+ * save was made, so the load opens on the setup screen without it (#305),
+ * offering `saved`, which it reads as it opens.
+ */
 async function seed(page, saved) {
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
@@ -60,7 +64,7 @@ const banner = (page) => page.getByRole('region', { name: 'A saved dive was foun
 test('a saved dive waits on the setup screen, and Resume reached by keyboard continues it', async ({ page }) => {
   const saved = await technicalSave(page);
   await seed(page, saved);
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
 
   // Legacy's strip, in its words, at the top of the setup.
   await expect(banner(page)).toBeVisible();
@@ -87,7 +91,7 @@ test('a saved dive waits on the setup screen, and Resume reached by keyboard con
 
 test('Discard clears the save, and Start then begins a new dive on the screen\'s settings', async ({ page }) => {
   await seed(page, await technicalSave(page));
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
 
   await banner(page).getByRole('button', { name: 'Discard' }).click();
   await expect(page.locator('[data-resume-banner]')).toHaveCount(0);
@@ -106,7 +110,7 @@ test('Discard clears the save, and Start then begins a new dive on the screen\'s
 // the offer.
 test('Start with the banner up ends the offer and begins a new dive on the screen\'s settings, whose saves replace the old one', async ({ page }) => {
   await seed(page, await technicalSave(page));
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
   await expect(banner(page)).toBeVisible();
 
   await page.locator('[data-start-dive]').click();
@@ -140,7 +144,7 @@ test('a save more than an hour old is cleared and not offered, as legacy\'s load
     window.localStorage.setItem(key, JSON.stringify(aged));
   }, [SAVE_KEY, JSON.stringify(saved)]);
   await page.goto('/dist/');
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
 
   await expect(page.locator('[data-resume-banner]')).toHaveCount(0);
   expect(await savedRaw(page)).toBeNull();
@@ -148,8 +152,7 @@ test('a save more than an hour old is cleared and not offered, as legacy\'s load
 
 /** A rebreather dive a metre down, its save changed by `mutate`. */
 async function rebreatherSave(page, mutate) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator('[data-setup-group=mode] [data-setup-option=ccr]').check();
   // No screen sets the diluent's pressure; a new dive's is legacy's 200 bar.
@@ -188,7 +191,7 @@ test('a rebreather dive resumed and failed retries on its cylinders and setpoint
     scrubberFailed: true,
     co2BuildupS: 120,
   })));
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-game-over]').waitFor({ timeout: 60_000 });
 
@@ -228,7 +231,7 @@ test('an emptied diluent cylinder is shown on the retry\'s setup, as legacy\'s g
     state.failure.reason = 'ccr-co2';
     state.events.push({ type: 'failure', elapsedTimeS: state.elapsedTimeS, failureReason: 'ccr-co2' });
   }));
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-game-over]').waitFor();
 
@@ -242,7 +245,7 @@ test.describe('on a small landscape phone', () => {
 
   test('keyboard focus is never hidden behind the banner (WCAG 2.2 SC 2.4.11)', async ({ page }) => {
     await seed(page, await technicalSave(page));
-    await acceptSafetyGate(page);
+    await expectSetupWithoutGate(page);
     await page.locator('[data-start-dive]').focus();
 
     // Shift+Tab back from Start to Resume: each focused control lies inside
@@ -291,7 +294,7 @@ test('a resumed dive\'s game over returns to that dive\'s settings, and retries 
     failureReason: 'out-of-gas',
   });
   await seed(page, saved);
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-game-over]').waitFor();
 
@@ -322,7 +325,7 @@ test('a mode configured under the banner is still there once the resumed dive ha
   saved.state.failure.reason = 'out-of-gas';
   saved.state.events.push({ type: 'failure', elapsedTimeS: saved.state.elapsedTimeS, failureReason: 'out-of-gas' });
   await seed(page, saved);
-  await acceptSafetyGate(page);
+  await expectSetupWithoutGate(page);
   // Recreational on EAN32, then technical, then Resume.
   await page.locator('[data-setup-preset=ean32]').click();
   await expect(page.locator('[data-setup-value=oxygen]')).toContainText('32');
@@ -342,8 +345,7 @@ test.describe('in German, on a phone', () => {
 
   test('the banner reads legacy\'s German, its buttons are touch targets, and nothing runs off the side', async ({ page }) => {
     await seed(page, await technicalSave(page));
-    await page.locator('[data-accept-safety]').click();
-    await page.locator('.setup-screen').waitFor();
+    await expectSetupWithoutGate(page);
 
     const german = page.getByRole('region', { name: 'Ein gespeicherter Tauchgang wurde gefunden. Fortsetzen?' });
     await expect(german).toBeVisible();

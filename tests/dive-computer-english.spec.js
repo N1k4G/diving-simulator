@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo } = require('./helpers/start-dive.cjs');
+const { descendTo, expectSetupWithoutGate } = require('./helpers/start-dive.cjs');
 
 // The dive computer reads English in both languages, its warnings included
 // (#232, owner decision 2026-10-07), as legacy draws its dive computer
@@ -45,8 +45,10 @@ async function resumeWith(page, mutate) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await page.locator('[data-accept-safety]').click();
-  await page.locator('.setup-screen').waitFor();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
 }

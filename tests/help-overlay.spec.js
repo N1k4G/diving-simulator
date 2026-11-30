@@ -2,6 +2,8 @@ const { expect, test } = require('./helpers/pinned-seed.cjs');
 const {
   acceptSafetyGate,
   descendTo,
+  expectSetupWithoutGate,
+  openWithClearedStorage,
   startDiveAndWaitForCanvas,
 } = require('./helpers/start-dive.cjs');
 
@@ -128,8 +130,7 @@ test('at the surface it leads with S, S pressed behind it does not begin the div
  * 3.0 bar of nitrogen, neutral at the stop).
  */
 async function resumeAtDecoStop(page, mode) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await page.locator('[data-accept-safety]').click();
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   await page.locator('[data-start-dive]').click();
@@ -151,7 +152,10 @@ async function resumeAtDecoStop(page, mode) {
   saved.state.tissues.nitrogenBar = saved.state.tissues.nitrogenBar.map(() => 3);
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await expect(page.locator('[data-fast-forward]')).toBeVisible();
@@ -316,7 +320,9 @@ test.describe('over the debriefing, on a small phone', () => {
     completeAtSurface(saved.state);
     await page.goto('/dist/');
     await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-    await acceptSafetyGate(page);
+    // Read as the page opens, on the setup screen without the gate (#305).
+    await page.reload();
+    await expectSetupWithoutGate(page);
     await page.locator('[data-resume-continue]').click();
     await page.locator('[data-post-dive]').waitFor();
 

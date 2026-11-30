@@ -2,6 +2,7 @@ const { expect, test } = require('./helpers/pinned-seed.cjs');
 const {
   acceptSafetyGate,
   descendTo,
+  openWithClearedStorage,
   resumeSavedDiveAndWaitForCanvas,
   startDiveAndWaitForCanvas,
   startDiveByKeyboard,
@@ -569,10 +570,12 @@ test.describe('technical mode', () => {
           }),
         ],
       );
-      // The save is read when the gate is passed, not when the page loads,
-      // so this is the point the injected factors take effect. Resumed
+      // The gate was accepted earlier in this context, so the save is read
+      // as the page opens, on the setup screen without the gate (#305): the
+      // reload is the point the injected factors take effect. Resumed
       // without touching a control, so the setup screen is offering the
       // defaults: if they win, both calls return the same number.
+      await page.reload();
       await resumeSavedDiveAndWaitForCanvas(page);
       const ndl = page.locator('.wreck-hud [data-hud-metric=ndl] dd');
       await expect(ndl).toHaveText(/\d/);
@@ -589,8 +592,7 @@ test.describe('technical mode', () => {
 
 test.describe('closed-circuit mode', () => {
   const toCcr = async (page) => {
-    await page.goto('/dist/');
-    await page.evaluate(() => window.localStorage.clear());
+    await openWithClearedStorage(page);
     await acceptSafetyGate(page);
     await page.locator('[data-setup-group=mode] [data-setup-option=ccr]').check();
     await expect(page.locator('[data-setup-stepper=setpoint]')).toBeVisible();
@@ -884,8 +886,7 @@ test.describe('mobile viewport', () => {
     // side and a key on the other — safety gate, mode, diluent, setpoint,
     // cylinder, start — so a control reachable only with a mouse fails here.
     const loopFrom = async (drive) => {
-      await page.goto('/dist/');
-      await page.evaluate(() => window.localStorage.clear());
+      await openWithClearedStorage(page);
       await drive(page);
       await page.locator('[data-renderer=pixi] canvas').waitFor();
       const saved = await page

@@ -529,7 +529,15 @@ function heading(locale: SupportedLocale, mode: DiveMode): HTMLElement {
   title.id = "setup-heading";
   // Focused as the screen opens (#311), never in the tab order.
   title.tabIndex = -1;
-  group.append(eyebrow, title);
+  // Legacy's gas setup says what this is under its title, as a note
+  // (src/ui.js 203-205, STRINGS.*.simulationBoundary), on every load. The
+  // gate is shown once per text version since #305, so the screen every
+  // load opens on keeps the use boundary in view before the dive
+  // (USE-BOUNDARY-001).
+  const boundary = element("p", "setup-boundary", translate(locale, "result.simulationBoundary"));
+  boundary.setAttribute("role", "note");
+  boundary.dataset.simulationBoundary = "true";
+  group.append(eyebrow, title, boundary);
 
   // CCR replaces the base hint rather than adding to it: that line promises
   // 1-8 gas presets, arrow-key oxygen and Page Up/Down pressure, and CCR

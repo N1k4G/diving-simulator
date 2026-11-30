@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate, beginDescent } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, beginDescent, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 // The game-over screen (#159): legacy's drawGameOver() as DOM. The text
 // comes from src/constants.js (GAME_OVER_INFO and STRINGS), the flow from
@@ -31,8 +31,7 @@ async function acceptGateInAnyLocale(page) {
  * `editState` makes the saved state one that failure could have ended.
  */
 async function resumeFailedDive(page, reason, configure, editState) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptGateInAnyLocale(page);
   if (configure) await configure(page);
   await page.locator('[data-start-dive]').click();
@@ -51,7 +50,10 @@ async function resumeFailedDive(page, reason, configure, editState) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [SAVE_KEY, JSON.stringify(saved)],
   );
-  await acceptGateInAnyLocale(page);
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-game-over]').waitFor();
   return saved;
@@ -181,8 +183,7 @@ test('a shark attack shows legacy\'s label and all three explanation sections', 
 test('a dive that fails while running switches to game over, and Enter returns to the setup as it was', async ({ page }) => {
   // No edited save here: a 0% oxygen mix goes hypoxic at once and the model
   // fails the dive after 10 s, which is the path a player takes.
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await configureHypoxicTec(page);
   await page.locator('[data-start-dive]').click();

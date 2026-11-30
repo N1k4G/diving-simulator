@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo } = require('./helpers/start-dive.cjs');
+const { descendTo, expectSetupWithoutGate } = require('./helpers/start-dive.cjs');
 
 // The training drills (#160): legacy's #45 drills, opted into on the setup
 // screen, as a modal dialog over the stage that stops the dive for the
@@ -20,7 +20,8 @@ const hudTime = (page) => page.locator('.wreck-hud [data-hud-metric="time"] dd')
  */
 async function offerDiveUnderWay(page, mode, tap) {
   await page.goto('/dist/');
-  await page.locator('[data-accept-safety]').click();
+  const gate = page.locator('[data-accept-safety]');
+  await (tap ? gate.tap() : gate.click());
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -44,9 +45,10 @@ async function offerDiveUnderWay(page, mode, tap) {
     window.localStorage.setItem(key, value);
     window.localStorage.setItem('diveSim_hintsDone', '1');
   }, [SAVE_KEY, JSON.stringify(saved)]);
-  const gate = page.locator('[data-accept-safety]');
-  await (tap ? gate.tap() : gate.click());
-  await page.locator('.setup-screen').waitFor();
+  // Read as the page opens, on the setup screen without the gate, accepted
+  // above (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
 }
 
 /**
@@ -159,9 +161,9 @@ test('reloaded at its decision, the dive resumes the drill, which is answered an
     return parsed?.drill?.phase === 'overlay';
   }, SAVE_KEY, { timeout: 10_000 });
 
+  // The gate was accepted before the dive, so the load opens on the setup (#305).
   await page.goto('/dist/');
-  await page.locator('[data-accept-safety]').click();
-  await page.locator('.setup-screen').waitFor();
+  await expectSetupWithoutGate(page);
   // Training Drills stays off: the drill comes from the save, not a new roll.
   await expect(page.locator('[data-setup-drills]')).toHaveText('Training Drills: OFF');
   await page.locator('[data-resume-continue]').click();
@@ -240,7 +242,10 @@ test('the drill\'s outcome is legacy\'s dot on the post-dive profile at its time
   saved.drill = { ...saved.drill, freeflowUntilS: 0, freeflowTankIndex: -1, breathHoldUntilS: 0 };
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   const screen = page.locator('[data-post-dive]');
   await screen.waitFor();

@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { descendTo, openWithClearedStorage, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // The asynchronous persistence contract (#137 A4a). The save goes through
 // the platform's asynchronous store, one write at a time; where the store
@@ -78,8 +78,7 @@ test('storage blocked: the gate and the setup still open, and the dive says it i
 });
 
 test('a save the store refuses mid-dive shows the notice in English; a save taken again clears it', async ({ page }) => {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
   await descendTo(page, 2);
   await expect(notice(page)).toHaveText('');

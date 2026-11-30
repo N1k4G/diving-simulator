@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo, resumeSavedDive, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { descendTo, openWithClearedStorage, resumeSavedDive, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // A reload mid-dive gives the session back (#137 A4b): the route position,
 // the way the diver faces and the torch as the page left them, the diver
@@ -57,8 +57,7 @@ function recordHud(page) {
 
 test('a dive reloaded mid-dive resumes its position, facing, torch and depth, with nothing held', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await startDiveAndWaitForCanvas(page);
   await descendTo(page, 1);
   // Held still at 5 m over the bow, neutral there (tests/rotation.spec.js
@@ -76,6 +75,8 @@ test('a dive reloaded mid-dive resumes its position, facing, torch and depth, wi
   saved.session.routePositionM = 50;
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
+  // Read as the page opens, on the setup screen without the gate (#305).
+  await page.reload();
   await resumeSavedDive(page);
   // The torch button stands in the shell before the dive runs, so wait for
   // the dive's first frame before pressing its key.

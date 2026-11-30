@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo } = require('./helpers/start-dive.cjs');
+const { descendTo, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 // The warning banner against the in-dive controls on narrow phones in
 // portrait (#287). The banner stood centred over the topbar and took the
@@ -62,8 +62,7 @@ const WARNINGS = {
 
 /** A dive in `mode`, resumed from its own save as changed by `mutate`. */
 async function resumeWith(page, mode, mutate) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await page.locator('[data-accept-safety]').click();
   await page.locator('.setup-screen').waitFor();
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
@@ -80,8 +79,10 @@ async function resumeWith(page, mode, mutate) {
   mutate(saved.state);
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
-  await page.locator('.setup-screen').waitFor();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
 }

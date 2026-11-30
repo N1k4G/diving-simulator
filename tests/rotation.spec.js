@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate, descendTo } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, descendTo, expectSetupWithoutGate, openWithClearedStorage } = require('./helpers/start-dive.cjs');
 
 // Rotation, the browser level (#137 A8). A phone turned during a dive
 // changes the viewport and nothing else: the document, the dive and what the
@@ -96,8 +96,7 @@ async function nextSave(page) {
  * diver does not run away upward.
  */
 async function resumeStill(page, mode, routePositionM, pinned = false) {
-  await page.goto('/dist/');
-  await page.evaluate(() => window.localStorage.clear());
+  await openWithClearedStorage(page);
   await acceptSafetyGate(page);
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   await page.locator('[data-start-dive]').click();
@@ -121,8 +120,10 @@ async function resumeStill(page, mode, routePositionM, pinned = false) {
   saved.session.routePositionM = routePositionM;
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
-  await page.locator('.setup-screen').waitFor();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await expect(pad(page, 'right')).toBeVisible();

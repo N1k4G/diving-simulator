@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { acceptSafetyGate, descendTo } = require('./helpers/start-dive.cjs');
+const { acceptSafetyGate, descendTo, expectSetupWithoutGate } = require('./helpers/start-dive.cjs');
 
 // Which controls the dive screen shows, state by state and mode by mode
 // (#168 PR 3), against legacy's src/touch.js: updateCcrDiveButtonVisibility()
@@ -156,6 +156,9 @@ async function startDive(page, mode, { tanksToAdd = 0, drills = false } = {}) {
     window.localStorage.clear();
     window.localStorage.setItem('diveSim_hintsDone', '1');
   });
+  // Loaded again on the cleared storage, so a second dive in the test meets
+  // the gate as the first did: it is kept once accepted (#305).
+  await page.reload();
   await acceptSafetyGate(page);
   await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   for (let i = 0; i < tanksToAdd; i += 1) await page.locator('[data-setup-tank-add]').click();
@@ -191,7 +194,10 @@ async function resumeEdited(page, mode, edit, { tanksToAdd = 0, drills = false, 
   edit(saved.state);
   await page.goto('/dist/');
   await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-  await acceptSafetyGate(page);
+  // Read as the page opens, on the setup screen without the gate, which
+  // startDive accepted (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   if (drills) await page.locator('[data-setup-drills]').click();
   await page.locator('[data-resume-continue]').click();
   await page.locator(until ?? '[data-renderer=pixi] canvas').waitFor();

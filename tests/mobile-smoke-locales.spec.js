@@ -1,4 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
+const { expectSetupWithoutGate } = require('./helpers/start-dive.cjs');
 
 // The mobile smoke flow in both release locales (#169, its third acceptance
 // item): a phone in portrait, a finger only, from the safety gate to "Dive
@@ -215,8 +216,10 @@ for (const { locale, lang, other } of LOCALES) {
       completeAtSurface(saved.state);
       await page.goto('/dist/');
       await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-      await page.locator('[data-accept-safety]').tap();
-      await page.locator('.setup-screen').waitFor();
+      // Read as the page opens, on the setup screen without the gate,
+      // accepted earlier in this context (#305).
+      await page.reload();
+      await expectSetupWithoutGate(page);
       await expectCopy(page, lang, '.setup-screen', ['setup.resume.text', 'setup.resume.continue'], 'resume banner');
       await expectTouchTargets(page, '.setup-screen', 'resume banner');
       await page.locator('[data-resume-continue]').tap();

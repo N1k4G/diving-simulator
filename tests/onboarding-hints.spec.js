@@ -1,5 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
-const { descendTo, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+const { descendTo, expectSetupWithoutGate, startDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
 
 // The onboarding hints (#160): legacy's #38 toasts as a status region over
 // the stage, each shown once per browser, for 6 s, hidden under the gas
@@ -78,8 +78,11 @@ test('by keyboard: shown once past 2 m and announced once, hidden under the gas 
 
   // The next visit, with the BCD hint unseen: the opt-out alone holds it back.
   await page.evaluate(() => window.localStorage.removeItem('diveSim_hint_bcd'));
+  // The gate was accepted before the first dive, so the load opens on the setup (#305).
   await page.reload();
-  await startDiveAndWaitForCanvas(page);
+  await expectSetupWithoutGate(page);
+  await page.locator('[data-start-dive]').click();
+  await page.locator('[data-renderer=pixi] canvas').waitFor();
   const after = await countWrites(page);
   await descendTo(page, 3);
   await page.waitForTimeout(1500);
@@ -145,7 +148,10 @@ async function resumeAtPausedStop(page, mode, edit = () => {}) {
     window.localStorage.setItem(key, value);
     window.localStorage.setItem('diveSim_hint_bcd', '1');
   }, [SAVE_KEY, JSON.stringify(saved)]);
-  await page.locator('[data-accept-safety]').click();
+  // Read as the page opens, on the setup screen without the gate,
+  // accepted earlier in this context (#305).
+  await page.reload();
+  await expectSetupWithoutGate(page);
   await page.locator('[data-resume-continue]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await page.evaluate(() => window.__stepFrames(10));
