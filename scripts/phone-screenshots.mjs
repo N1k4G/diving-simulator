@@ -240,9 +240,12 @@ async function main() {
         // Post-dive: turn the save of this dive into one that ended at the surface, and resume it.
         const saved = await page.evaluate((key) => JSON.parse(window.localStorage.getItem(key)), SAVE_KEY);
         completeAtSurface(saved.state);
+        // The gate was accepted above and is kept (#305): the load opens on
+        // the setup screen and reads the save as it opens, so the save is
+        // written first and the page loaded again.
         await page.goto(base);
         await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [SAVE_KEY, JSON.stringify(saved)]);
-        await page.locator('[data-accept-safety]').click();
+        await page.reload();
         await page.locator('[data-resume-continue]').click();
         await page.locator('[data-post-dive]').waitFor();
         await shoot('post-dive');

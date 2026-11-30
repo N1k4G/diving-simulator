@@ -161,6 +161,7 @@ test.describe('the safety text after the gate', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     await expect(page.locator('.setup-heading')).toHaveText(translate('de', 'setup.heading'));
     await expect(safetyButton(page)).toHaveText(translate('de', 'wreck.safety.methodologyHeading'));
+    await expect(page.getByRole('note')).toHaveText(translate('de', 'result.simulationBoundary'));
     await expect(page.locator('.resume-banner-text')).toHaveText(translate('de', 'setup.resume.text'));
 
     // The saved dive is still the one on offer.

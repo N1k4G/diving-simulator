@@ -7,6 +7,7 @@ const { beginDescent } = require('./helpers/start-dive.cjs');
 // load that finds it opens on the setup screen. The safety text after the
 // gate is tests/safety-review.spec.js. docs/decisions.md, the #305 row.
 
+const { translate } = require('../src/app/i18n/catalog.ts');
 const {
   SAFETY_ACKNOWLEDGEMENT_STORAGE_KEY: ACK_KEY,
   SAFETY_TEXT_VERSION,
@@ -31,7 +32,7 @@ async function acceptGate(page) {
   await setupScreen(page).waitFor();
 }
 
-/** Starts a dive and waits until its save holds dive time, then reloads. */
+/** Starts a dive and waits until its save holds dive time. */
 async function leaveASavedDive(page) {
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
@@ -58,6 +59,10 @@ test.describe('the acknowledgement', () => {
     await expect(gate(page)).toHaveCount(0);
     await expect(page.locator('.safety-gate')).toHaveCount(0);
     await expect(page.locator('#setup-heading')).toBeFocused();
+    // The use boundary stays in view without the gate: legacy's line under
+    // the setup's title, as a note (USE-BOUNDARY-001).
+    await expect(page.getByRole('note')).toHaveText(translate('en', 'result.simulationBoundary'));
+    await expect(page.getByRole('note')).toBeInViewport();
     // And the dive starts from it as from the setup after Accept.
     await page.locator('[data-start-dive]').click();
     await page.locator('[data-renderer=pixi] canvas').waitFor();

@@ -201,6 +201,15 @@ summary:focus-visible {
   text-align: center;
 }
 
+/* The same line on the setup screen (#305), under its title as legacy's. */
+.setup-boundary {
+  margin: 0.5rem 0 0;
+  color: #ffd27a;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .game-over .result-heading {
   color: #ff7b7b;
 }
