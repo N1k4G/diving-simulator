@@ -159,6 +159,11 @@ const FRAME_TIME_VIEWS = [
 for (const view of FRAME_TIME_VIEWS) {
   test.describe(view.name, () => {
     test.use({ viewport: view.viewport, deviceScaleFactor: view.deviceScaleFactor });
+    // Firefox on the CI runner draws with Mesa's llvmpipe, and there Pixi got
+    // a 2D canvas instead of WebGL for the first of these tests on three
+    // fresh pages in a row (#341), so its frame times would not be WebGL's.
+    // Chromium and WebKit measure them (playwright.config.js, #302).
+    test.fixme(({ browserName }) => browserName === 'firefox', 'Pixi gets no WebGL context in Firefox on the CI runner (#341)');
 
     test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context }, testInfo) => {
       // Two pages and 330 frames each, every one finished on SwiftShader's CPU
