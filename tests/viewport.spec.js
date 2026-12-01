@@ -22,8 +22,9 @@ const VIEWPORTS = [
   { name: 'landscape', width: 844, height: 390 },
 ];
 
-async function startDive(page, mode) {
+async function startDive(page, mode, { hints = true } = {}) {
   await openWithClearedStorage(page);
+  if (!hints) await page.evaluate(() => window.localStorage.setItem('diveSim_hintsDone', '1'));
   await startDiveAndWaitForCanvas(page, mode === undefined ? undefined : async (p) => {
     await p.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   });
@@ -124,20 +125,42 @@ async function clearInsets(page) {
 
 const heightOf = (page, selector) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().height);
 
+/**
+ * Two frames, then until the shell's trackers (ResizeObserver) have written
+ * the HUD's and the dock's heights: the instructor panel's place is
+ * computed from them, and a rebreather's panel hides HUD rows as it opens
+ * (#271), which the trackers deliver a frame later.
+ */
+async function settled(page) {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.waitForFunction(() => {
+    const side = document.querySelector('.wreck-side');
+    const style = getComputedStyle(side);
+    return (
+      style.getPropertyValue('--wreck-hud-height').trim() === `${document.querySelector('.wreck-hud').offsetHeight}px` &&
+      style.getPropertyValue('--wreck-dock-height').trim() === `${document.querySelector('.wreck-dock').offsetHeight}px`
+    );
+  }, undefined, { polling: 50 });
+}
+
 for (const { width, height, inset } of SIZED) {
   test.describe(`room with insets, ${width}x${height}`, () => {
     test.use({ ...PHONE, viewport: { width, height } });
 
     test('the gas page and the instructor panel lose only what the insets take', async ({ page }) => {
-      // The gas pages are a rebreather's or a technical dive's.
-      await startDive(page, 'ccr');
+      // The gas pages are a rebreather's or a technical dive's. No onboarding
+      // hint: past 2 m one comes, and the panel starts below a hint (#271),
+      // so one shown between the two measurements moved it by its height.
+      await startDive(page, 'ccr', { hints: false });
       const lost = inset.top + inset.bottom;
       for (const [key, selector] of [['i', '[data-gas-info]'], ['l', '[data-instructor-panel]']]) {
         await page.keyboard.press(key);
         await expect(page.locator(selector)).toBeVisible();
         await clearInsets(page);
+        await settled(page);
         const open = await heightOf(page, selector);
         await setInsets(page, inset);
+        await settled(page);
         const inside = await heightOf(page, selector);
         expect(inside, `${selector} with the insets, from ${open}`).toBeGreaterThanOrEqual(open - lost - 1);
         const shell = await page.locator('.wreck-shell').boundingBox();

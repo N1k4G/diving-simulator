@@ -92,20 +92,26 @@ const sceneContext = (page) =>
   });
 
 /**
- * Resumes as resumeAt does, on WebGL: the frame times are WebGL's. Firefox on
- * the CI runner draws with Mesa's llvmpipe and once came up with no WebGL
- * context on one of two pages (#333); that page is loaded once more, noted on
- * the test, and a second miss fails with its cause named.
+ * Resumes as resumeAt does, on WebGL, in a page of its own: the frame times
+ * are WebGL's. Firefox on the CI runner draws with Mesa's llvmpipe and came
+ * up with no WebGL context on one of two pages (#333), and since the save is
+ * read as the page opens (#305), loaded twice in a row on the same page, the
+ * second time too (#341). A page that misses is closed, which lets its
+ * contexts go, the miss is noted on the test, and the dive is resumed in a
+ * new page, up to three; a third miss fails with its cause named.
  */
-async function resumeOnWebGl(page, saved, narcosisIndex, testInfo) {
-  await resumeAt(page, saved, narcosisIndex);
-  let context = await sceneContext(page);
-  if (context !== 'webgl') {
-    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}: ${context}, loaded again` });
+async function resumeOnWebGl(browserContext, saved, narcosisIndex, testInfo) {
+  let drawsWith = 'none';
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const page = await browserContext.newPage();
     await resumeAt(page, saved, narcosisIndex);
-    context = await sceneContext(page);
+    drawsWith = await sceneContext(page);
+    if (drawsWith === 'webgl') return page;
+    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}, page ${attempt}: ${drawsWith}` });
+    await page.close();
   }
-  expect(context, `the scene at index ${narcosisIndex} draws with WebGL (#333)`).toBe('webgl');
+  expect(drawsWith, `the scene at index ${narcosisIndex} draws with WebGL (#333, #341)`).toBe('webgl');
+  return null;
 }
 
 async function frameAt(page, saved, narcosisIndex) {
@@ -161,14 +167,14 @@ for (const view of FRAME_TIME_VIEWS) {
       // backing) past 240 s.
       test.setTimeout(600000);
       const saved = await firstSave(page);
+      // The surface dive's page goes, and its WebGL context with it (#341).
+      await page.close();
       // Index 0.94 and 0 on two pages, the same dive otherwise, both holding a
       // fin key and the vent, so the swallowed inputs and the drift draw too.
       // The index eases toward 20 m's, still above 0.45 at the last frame, so all
       // four effects stay on.
-      const narcosed = page;
-      const sober = await context.newPage();
-      await resumeOnWebGl(narcosed, saved, 0.94, testInfo);
-      await resumeOnWebGl(sober, saved, 0, testInfo);
+      const narcosed = await resumeOnWebGl(context, saved, 0.94, testInfo);
+      const sober = await resumeOnWebGl(context, saved, 0, testInfo);
       // The backing resolution the frames are drawn at, as measured.
       const backing = await narcosed.locator('[data-renderer=pixi] canvas').evaluate((canvas) => ({
         devicePixelRatio: window.devicePixelRatio,
