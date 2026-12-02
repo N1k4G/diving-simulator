@@ -440,8 +440,11 @@ test('the panel stands over no part of the diver wherever the camera leads it, e
   // Wide screens, the panel at the stage's right: every position up to the
   // far end's x 190 facing right and x 189 facing left, where the camera
   // holds its focus and the diver drifts right (#271). At the near end it
-  // drifts left, under the HUD, which is older than the panel.
-  const WIDE = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080], [800, 700]];
+  // drifts left, under the HUD, which is older than the panel. Stages up to
+  // 720 px wide that are squarer than 58/74, or exactly that (580x740), have
+  // it there too: the camera draws a diver near the seabed in their lower
+  // half (#335).
+  const WIDE = [[1280, 720], [1366, 768], [1440, 900], [1920, 1080], [800, 700], [720, 900], [700, 650], [600, 700], [500, 620], [580, 740]];
   for (const [width, height] of WIDE) {
     await resizeTo(page, width, height);
     const { probed, hits } = await page.evaluate(panelOverDiver, [ROUTE_M, 'right']);
@@ -548,6 +551,45 @@ test.describe('by touch, in German, on a phone', () => {
     await toggle(page).tap();
     await expect(panel(page)).toBeHidden();
     await expect(status(page)).toHaveText('Physik live ausgeblendet');
+  });
+});
+
+// A tablet's split screen or a small window, squarer than 58/74 and up to
+// 720 px wide, with the D-pad shown: the panel beside the diver, at the
+// stage's right and, at the route's far end, at its left (#335), on a
+// rebreather, whose HUD and dock are the tallest, covers no HUD row and
+// stands 8 px clear of every control.
+test.describe('by touch, on a squarer stage up to 720 px wide', () => {
+  test.use({ locale: 'de-DE', viewport: { width: 700, height: 650 }, hasTouch: true });
+
+  test('the panel stands beside the diver, clear of the HUD, the D-pad and the dock, at either side', async ({ page }) => {
+    test.setTimeout(120_000);
+    const saved = await savedDive(page, 'ccr');
+    for (const [positionM, facing, side] of [[50, 1, 'right'], [199, -1, 'left']]) {
+      Object.assign(saved.session, { routePositionM: positionM, facing });
+      Object.assign(saved.state, { depthM: 12, maxDepthM: 32, verticalVelocityMpm: 0 });
+      await resume(page, saved, { hints: false });
+      await toggle(page).tap();
+      await expect(panel(page)).toBeVisible();
+      await expect(page.locator('.wreck-shell')).toHaveAttribute('data-instructor-side', side);
+      await expect(page.locator('.wreck-controls')).toBeVisible();
+      for (const [width, height] of [[720, 900], [700, 650], [600, 700], [500, 620]]) {
+        await resizeTo(page, width, height);
+        expect(await page.evaluate(layoutProblems), `${side} ${width}x${height}`).toEqual([]);
+        // Beside the diver it takes no HUD row's place, as on a wide screen;
+        // under the HUD, at the left below 640 px, the cylinder rows', as on
+        // a phone, never a loop row's.
+        const rows = await shownRows(page);
+        expect(rows, `${side} ${width}x${height}`).toEqual(expect.arrayContaining(LOOP_ROWS));
+        const underHud = side === 'left' && width < 640;
+        for (const row of CYLINDER_ROWS.filter((name) => name !== 'cylinder')) {
+          expect(rows.includes(row), `${side} ${width}x${height}: ${row}`).toBe(!underHud);
+        }
+        const box = await panel(page).boundingBox();
+        expect(box.width, `${side} ${width}x${height}: the panel's width`).toBeGreaterThanOrEqual(120);
+        expect(box.height, `${side} ${width}x${height}: the panel's height`).toBeGreaterThanOrEqual(120);
+      }
+    }
   });
 });
 
