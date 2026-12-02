@@ -416,6 +416,12 @@ test.describe('by touch, in German, on a ccr dive on a short screen held upright
       await expect(page.getByRole('region', { name: 'PHYSIK LIVE' })).toBeAttached();
       await expect(row(page, 'pressure')).toHaveText('1,90 bar');
       await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+      // It is in the tab order (it scrolls), so with the keyboard's focus
+      // it is drawn: focus is never on something unseen (WCAG 2.2 AA).
+      await panel(page).focus();
+      expect(await drawn(page), `${width}x${height}: focused`).toBe(true);
+      await panel(page).evaluate((element) => element.blur());
+      expect(await drawn(page), `${width}x${height}: blurred`).toBe(false);
     }
     // Where there is room it is drawn again.
     await resizeTo(page, 390, 844);

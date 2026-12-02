@@ -1737,14 +1737,14 @@ summary:focus-visible {
      PO2, the setpoint and the scrubber stay (owner, 2026-11-15), and the
      rows are hidden only while no warning shows and no row is in its
      danger state. While one does every row stays and nothing is left for
-     the panel: it is not drawn then, as the hint is not, and stays its
-     region, so a screen reader still reads it; it is drawn again as the
-     warning ends. */
+     the panel: it is not drawn then, as the hint is not, but its region for
+     a screen reader, and drawn again as the warning ends or while it has
+     the keyboard's focus (tabIndex 0), so that focus is never unseen. */
   .wreck-shell:has(.instructor-panel:not([hidden])):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
     display: none;
   }
 
-  .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) .instructor-panel:not([hidden]) {
+  .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) .instructor-panel:not([hidden], :focus-within) {
     position: absolute;
     width: 1px;
     height: 1px;
