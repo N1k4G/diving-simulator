@@ -1744,7 +1744,7 @@ summary:focus-visible {
     display: none;
   }
 
-  .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) .instructor-panel:not([hidden], :focus-within) {
+  .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) .instructor-panel:not([hidden], :focus-visible) {
     position: absolute;
     width: 1px;
     height: 1px;

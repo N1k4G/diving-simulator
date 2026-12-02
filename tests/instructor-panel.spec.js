@@ -418,8 +418,12 @@ test.describe('by touch, in German, on a ccr dive on a short screen held upright
       await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
       // It is in the tab order (it scrolls), so with the keyboard's focus
       // it is drawn: focus is never on something unseen (WCAG 2.2 AA).
-      await panel(page).focus();
-      expect(await drawn(page), `${width}x${height}: focused`).toBe(true);
+      const focused = () => panel(page).evaluate((element) => element === document.activeElement);
+      for (let presses = 0; presses < 60 && !(await focused()); presses += 1) {
+        await page.keyboard.press('Tab');
+      }
+      expect(await focused(), `${width}x${height}: reached by Tab`).toBe(true);
+      expect(await drawn(page), `${width}x${height}: focused by Tab`).toBe(true);
       await panel(page).evaluate((element) => element.blur());
       expect(await drawn(page), `${width}x${height}: blurred`).toBe(false);
     }
@@ -427,6 +431,12 @@ test.describe('by touch, in German, on a ccr dive on a short screen held upright
     await resizeTo(page, 390, 844);
     expect(await drawn(page)).toBe(true);
     expect(await page.evaluate(layoutProblems)).toEqual([]);
+    // A tap focuses it too, but shows no focus: tapped, it is still not drawn
+    // where no room is left, not a strip with no row (#339).
+    await panel(page).tap();
+    expect(await panel(page).evaluate((element) => element === document.activeElement)).toBe(true);
+    await resizeTo(page, 375, 553);
+    expect(await drawn(page), '375x553: tapped').toBe(false);
   });
 });
 
