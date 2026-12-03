@@ -1688,3 +1688,30 @@ test.describe('gas information', () => {
     });
   }
 });
+
+// On a phone held upright the open page stands under the HUD and scrolls
+// there; nothing in it takes focus, so the page itself is in the tab order
+// (#348, WCAG 2.1.1), as the instructor panel is (#339). Chromium and
+// Firefox make a scrolling region focusable by themselves; WebKit does not,
+// and there Tab passed the page by. The arrow keys and WASD move the diver,
+// so it scrolls by PageDown, as any scrolling region.
+test.describe('the gas page by keyboard, on a phone held upright', () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test('Tab reaches the open page, its focus shows, and PageDown scrolls it', async ({ page }) => {
+    await startSixCylinderDive(page);
+    await page.keyboard.press('i');
+    await expect(gasInfoPanel(page)).toBeVisible();
+    const scrolls = await gasInfoPanel(page).evaluate((element) => element.scrollHeight > element.clientHeight);
+    expect(scrolls, 'the page scrolls at 320x568').toBe(true);
+    const focused = () => gasInfoPanel(page).evaluate((element) => element === document.activeElement);
+    for (let presses = 0; presses < 80 && !(await focused()); presses += 1) {
+      await page.keyboard.press('Tab');
+    }
+    expect(await focused(), 'reached by Tab').toBe(true);
+    expect(await gasInfoPanel(page).evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+    expect(await gasInfoPanel(page).evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none');
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => gasInfoPanel(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  });
+});
