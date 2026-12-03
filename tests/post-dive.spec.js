@@ -530,6 +530,7 @@ test.describe('on a small phone', () => {
     'en-US': {
       heading: 'Dive complete',
       ascent: 'Fast ascent, peak 14.2 m/min',
+      gradeNote: 'Fast ascent 1x (peak 14.2 m/min).',
       again: 'Dive again',
       boundary: /^SIMULATION ONLY/,
       chart: /^Depth over 25 min,? 30 sec, deepest 18 m\. No deco ceiling\. 2 marks, numbered as in the violations list\.$/,
@@ -539,6 +540,8 @@ test.describe('on a small phone', () => {
     'de-DE': {
       heading: 'Tauchgang beendet',
       ascent: 'Zu schneller Aufstieg, Spitze 14,2 m/min',
+      // The grade's note in the locale's digits too, as the list above it (#169).
+      gradeNote: '1x zu schnell aufgestiegen (Spitze 14,2 m/min).',
       again: 'Neuer Tauchgang',
       boundary: /^NUR SIMULATION/,
       chart: /^Tiefe über 25 Min\.?,? 30 Sek\.?, tiefster Punkt 18 m\. Keine Deko-Decke\. 2 Markierungen, nummeriert wie in der Liste der Verstöße\.$/,
@@ -559,6 +562,7 @@ test.describe('on a small phone', () => {
           await expect(screen.locator('[data-simulation-boundary]')).toHaveText(TEXT[locale].boundary);
           await expect(screen.locator('[data-simulation-boundary]')).toBeInViewport({ ratio: 1 });
           await expect(screen.locator('.post-dive-violation-list li').first()).toContainText(TEXT[locale].ascent);
+          await expect(screen.locator('.post-dive-grade [data-grade-category]').first()).toContainText(TEXT[locale].gradeNote);
           await expect(screen.locator('[data-profile-chart]')).toHaveAttribute('aria-label', TEXT[locale].chart);
           await expect(screen.locator('[data-tissue-chart]')).toHaveAttribute('aria-label', TEXT[locale].tissues);
           await expect(screen.locator('[data-tissue-chart] .tissue-bar')).toHaveCount(16);

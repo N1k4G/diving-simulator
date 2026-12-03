@@ -130,10 +130,20 @@ describe("gradeDive", () => {
     expect(grade.overall).toBe(88);
   });
 
-  it("reads in German as legacy does, numbers included", () => {
+  it("reads in German as legacy does, its numbers in German digits (#169)", () => {
     expect(gradeLabel("trim", "de")).toBe("Trimm & Tarierung");
     expect(formatGradeNote({ key: "trimReport", stddevM: 0.034 }, "de"))
-      .toBe("Tiefe auf ±0.03 m Streuung gehalten. Ziel: ±0,5 m — Auf-und-ab verbraucht Gas und wirbelt Silt auf.");
+      .toBe("Tiefe auf ±0,03 m Streuung gehalten. Ziel: ±0,5 m — Auf-und-ab verbraucht Gas und wirbelt Silt auf.");
+    expect(formatGradeNote({ key: "ascentBad", count: 2, peakMpm: 12.44 }, "de")).toMatch(/^2x zu schnell aufgestiegen \(Spitze 12,4 m\/min\)\./);
+    expect(formatGradeNote({ key: "gasEnd", bar: 49.6 }, "de")).toMatch(/^Mit 50 bar aufgetaucht\./);
+    expect(formatGradeNote({ key: "decoNdlClose", ndlMin: 2.4 }, "de")).toMatch(/\(2 min NDL\)/);
     expect(formatGradeNote({ key: "decoBad", count: 2 }, "de")).toMatch(/^2x die Deko-Decke gerissen\./);
+  });
+
+  it("reads in English exactly as legacy's toFixed() draws it", () => {
+    expect(formatGradeNote({ key: "trimReport", stddevM: 0.034 }, "en")).toMatch(/^Depth held to ±0\.03 m stddev/);
+    expect(formatGradeNote({ key: "ascentBad", count: 2, peakMpm: 12.44 }, "en")).toMatch(/^Fast ascent 2x \(peak 12\.4 m\/min\)\./);
+    expect(formatGradeNote({ key: "gasEnd", bar: 49.6 }, "en")).toMatch(/^Surfaced with 50 bar\./);
+    expect(formatGradeNote({ key: "decoNdlClose", ndlMin: 2.4 }, "en")).toMatch(/\(2 min NDL\)/);
   });
 });
