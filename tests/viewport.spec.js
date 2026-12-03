@@ -52,10 +52,7 @@ function boxes(page, selector) {
 async function expectInside(page, selector, viewport, what) {
   const found = await boxes(page, selector);
   expect(found.length, `${what} is on screen`).toBeGreaterThan(0);
-  // On a phone held sideways the dive's shell is still taller than the
-  // screen and the bottom controls sit below it (#256), so the bottom edge
-  // is checked in portrait only; the three others in both.
-  const bottomLimit = viewport.height > viewport.width ? viewport.height - INSET.bottom + 0.5 : Infinity;
+  const bottomLimit = viewport.height - INSET.bottom + 0.5;
   const outside = found.filter((box) => box.l < INSET.left - 0.5 || box.r > viewport.width - INSET.right + 0.5
     || box.t < INSET.top - 0.5 || box.b > bottomLimit);
   expect(outside, `${what} stays inside the insets`).toEqual([]);
