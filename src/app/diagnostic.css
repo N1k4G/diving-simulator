@@ -2232,8 +2232,27 @@ summary:focus-visible {
     top: -0.35rem;
   }
 
-  .controls-hint {
-    display: none;
+  /* The key line is legacy's for a mouse and a keyboard: drawn at the
+     surface on a device that is not a touch device, at any size (drawSurface,
+     src/renderer.js). It stands in the dock, and is dropped on a touch
+     screen only. */
+  @media (pointer: coarse), (hover: none) {
+    .controls-hint {
+      display: none;
+    }
+  }
+
+  /* While the room above the dock is in use, by an open page, the panel, the
+     notice or an onboarding hint, the line is announced and not drawn, as
+     the onboarding hint is below: the dock stays as tall as its buttons. */
+  .wreck-shell:is(:has(.gas-info:not([hidden])), :has(.instructor-panel:not([hidden])), :has(.persistence-notice:not(:empty)), :has(> .onboarding-hint:not(:empty))) .controls-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .wreck-controls {
@@ -2298,7 +2317,7 @@ summary:focus-visible {
     );
     right: auto;
     left: calc(var(--wreck-gutter) + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
-    max-width: calc(100% - 2 * var(--wreck-gutter) - var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) - var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) - var(--wreck-pad-room) + var(--wreck-gutter));
+    max-width: calc(100% - 2 * var(--wreck-gutter) - var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) - var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) - var(--wreck-pad-room));
     margin: 0;
     padding: 0.25rem 0.5rem;
     font-size: 0.75rem;
@@ -2325,6 +2344,19 @@ summary:focus-visible {
      place while it shows (#258), and where a warning or a danger row keeps
      them it is not drawn on a rebreather, and stays announced. */
   @media (height <= 340px) {
+    /* A rebreather under an overhead shows seven rows, the rule of thirds'
+       the last: at 568x320 they stand across the pad's top row, so the
+       padding, the gaps and the line height (whole pixels, as the hint's
+       offset is) close up to leave 8px to it, in Firefox too. */
+    .wreck-hud {
+      padding-block: 0.25rem;
+      row-gap: 0;
+    }
+
+    .wreck-hud dd {
+      line-height: 1rem;
+    }
+
     .wreck-shell:has(> .onboarding-hint:not(:empty)):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
       display: none;
     }

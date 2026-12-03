@@ -60,7 +60,7 @@ async function resume(page, mode, { hint = false, edit = () => {}, stopRow = tru
     bcdGasSurfaceLiters: (7 + 2 - 3 - 5 * Math.pow(1 / pressureBar, 0.7)) * pressureBar,
     safetyStop: { needed: true, countdownStarted: true, remainingS: 172, paused: true, complete: false },
   });
-  edit(saved.state);
+  edit(saved.state, saved.session);
   await page.addInitScript(PIN_FRAMES);
   await page.goto('/dist/');
   await page.evaluate(([key, value, seen]) => {
@@ -123,7 +123,7 @@ async function press(page, key) {
  * What is wrong with the dive screen as it stands: the page scrolling, a
  * control under 44 px, outside the insets or not topmost at its centre (the
  * warning's bar hit-tested as if it took taps, so a control under it fails),
- * a control or block (HUD, gas page, instructor panel, notice, hint, chip)
+ * a control or block (HUD, gas page, instructor panel, notice, hints, chip)
  * nearer than 8 px to another, and NDL or depth not shown and topmost.
  */
 function problems() {
@@ -161,6 +161,7 @@ function problems() {
     instructor: '.instructor-panel',
     notice: '[data-persistence-notice]',
     hint: '[data-onboarding-hint]',
+    keys: '.controls-hint',
     chip: '.status-chip',
   };
   for (const [name, selector] of Object.entries(blocks)) {
@@ -373,4 +374,120 @@ test.describe('in German on a technical dive with six cylinders', () => {
     }
     expect(failures).toEqual([]);
   });
+});
+
+/** The not-saving notice (#282): every write refused, and the next autosave says so. */
+async function refuseSaves(page) {
+  await page.evaluate(() => {
+    Storage.prototype.setItem = function refuse() {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+  });
+  // The autosave's 3 s, on frames stepped by hand.
+  await expect.poll(async () => {
+    await page.evaluate(() => window.__stepFrames(60));
+    return page.locator('[data-persistence-notice]').textContent();
+  }, { timeout: 30_000 }).not.toBe('');
+}
+
+test.describe('in German on a rebreather held at a decompression stop under the wreck overhead', () => {
+  test.use({ locale: 'de-DE' });
+
+  /** Resumed on the vehicle deck's floor, as tests/in-dive-controls.spec.js DECO_STOPS.onTheFloor, O2 low. */
+  const underTheDeck = (state, session) => {
+    state.depthM = 38.7;
+    state.maxDepthM = 40;
+    state.tissues.nitrogenBar = state.tissues.nitrogenBar.map(() => 5);
+    state.bcdGasSurfaceLiters = 2;
+    state.ccr.oxygenCylinderPressureBar = 25;
+    // Held at a deco stop, not counting a safety stop (a save holds no countdown past 11 m).
+    state.safetyStop = { needed: true, countdownStarted: false, remainingS: 0, paused: false, complete: false };
+    session.routePositionM = 50;
+  };
+
+  test('with every row, the rule of thirds row too, the HUD stands 8 px from the pad, and the page and the panel keep 40 px', async ({ page }) => {
+    test.setTimeout(180_000);
+    await resume(page, 'ccr', { stopRow: false, edit: underTheDeck });
+    await expect(page.locator('.wreck-hud [data-hud-metric="thirds"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.wreck-hud [data-hud-metric="safetyStop"]')).toBeVisible();
+    await expect(page.locator('.wreck-hud [data-hud-metric="oxygenCylinder"]')).toHaveAttribute('data-danger', '');
+    const failures = [];
+    for (const size of SIZES) {
+      await stage(page, size);
+      const at = label(size);
+      failures.push(...(await page.evaluate(problems)).map((p) => `${at}: ${p}`));
+      await press(page, 'i');
+      failures.push(...(await page.evaluate(problems)).map((p) => `${at}, page: ${p}`));
+      const fit = await pageFit(page);
+      if (fit.client < 40) failures.push(`${at}: the loop page has ${fit.client} px`);
+      await press(page, 'i');
+      await press(page, 'l');
+      failures.push(...(await page.evaluate(problems)).map((p) => `${at}, instructor panel: ${p}`));
+      const panel = await page.locator('.instructor-panel').boundingBox();
+      if (panel === null || panel.height < 40) failures.push(`${at}: the instructor panel has ${panel?.height} px`);
+      await press(page, 'l');
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
+test.describe('in German on a rebreather at a safety stop with the hint showing', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('the hint stands 8 px from the pad while the not-saving notice shows', async ({ page }) => {
+    test.setTimeout(180_000);
+    await resume(page, 'ccr', { hint: true });
+    await refuseSaves(page);
+    const failures = [];
+    for (const size of SIZES) {
+      await stage(page, size);
+      failures.push(...(await page.evaluate(problems)).map((p) => `${label(size)}: ${p}`));
+    }
+    expect(failures).toEqual([]);
+  });
+
+  for (const mode of ['rec', 'tec', 'ccr']) {
+    test(`the hint stands 8 px from fast-forward while the stop counts, ${mode}`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await resume(page, mode, {
+        hint: true,
+        stopRow: false,
+        edit: (state) => {
+          // In the stop's band, 6 m, neutral there: the countdown runs.
+          const pressureBar = 1 + 6 / 10;
+          state.depthM = 6;
+          state.bcdGasSurfaceLiters = (7 + 2 - 3 - 5 * Math.pow(1 / pressureBar, 0.7)) * pressureBar;
+          state.safetyStop.paused = false;
+        },
+      });
+      await expect(page.locator('[data-fast-forward]')).toBeVisible();
+      const failures = [];
+      for (const size of SIZES) {
+        await stage(page, size);
+        failures.push(...(await page.evaluate(problems)).map((p) => `${label(size)}: ${p}`));
+      }
+      expect(failures).toEqual([]);
+    });
+  }
+});
+
+// The key line is legacy's on a device that is not a touch device, at any
+// size (src/renderer.js drawSurface): a desktop window of this height keeps
+// it, in the dock, 8 px from everything the dive draws.
+test.describe('on a desktop window under 600 px tall', () => {
+  for (const [width, height] of [[1280, 580], [1093, 497], [844, 390]]) {
+    test(`${width}x${height} draws the key line and meets nothing`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await resume(page, 'ccr');
+      await stage(page, { width, height, inset: 0 });
+      const keys = page.locator('.controls-hint');
+      await expect(keys).toBeVisible();
+      await expect(keys).toContainText('W/↑');
+      expect(await page.evaluate(problems)).toEqual([]);
+      await press(page, 'i');
+      expect(await page.evaluate(problems)).toEqual([]);
+      const fit = await pageFit(page);
+      expect(fit.client).toBeGreaterThanOrEqual(40);
+    });
+  }
 });
