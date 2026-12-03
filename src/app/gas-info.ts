@@ -57,6 +57,11 @@ export function createGasInfo(locale: SupportedLocale): GasInfoElements {
   panel.dataset.gasInfo = "true";
   panel.hidden = true;
   panel.setAttribute("aria-labelledby", `${PANEL_ID}-heading`);
+  // It scrolls where the screen is short (a phone upright, 568x320 held
+  // sideways), and nothing in it takes focus, so it is in the tab order
+  // itself, as the instructor panel is (#339): a keyboard reaches it and
+  // scrolls it with PageUp/PageDown, Home and End (#348; WCAG 2.1.1).
+  panel.tabIndex = 0;
   // The pages are the dive computer's, which reads English in every locale
   // (#232); the button that opens them is a control and keeps the page's.
   panel.lang = DIVE_COMPUTER_LOCALE;
