@@ -91,17 +91,20 @@ async function resume(page, mode, { hint = false, edit = () => {}, stopRow = tru
 /**
  * The short landscape screens: the phones the issue names, and the side
  * insets of a cutout (47 px on an iPhone 12-14, 59 px on the 852 and 932 px
- * Pro models) with a gesture bar. `whole` is where an open page shows all of
- * its rows as well, with every HUD row in place; with a gesture bar or below
- * 375 px a page may scroll in the room that is left.
+ * Pro models) with a gesture bar. Every open page shows all of its rows as
+ * well (#349), with every HUD row in place, on every one of them. `danger` is
+ * the same with a row in its danger state, where every HUD row stays and the
+ * room is shorter by the cylinder rows': the page is whole down to 640x360,
+ * and at 568x320 it scrolls in the room that is left (a rebreather's loop
+ * page with its O2 cylinder low shows 68 of 83 px) and keeps 40 px.
  */
 const SIZES = [
-  { width: 844, height: 390, inset: 0, whole: true },
-  { width: 844, height: 390, inset: 59, whole: false },
-  { width: 812, height: 375, inset: 47, whole: false },
-  { width: 667, height: 375, inset: 0, whole: false },
-  { width: 640, height: 360, inset: 0, whole: false },
-  { width: 568, height: 320, inset: 0, whole: false },
+  { width: 844, height: 390, inset: 0, whole: true, danger: true },
+  { width: 844, height: 390, inset: 59, whole: true, danger: true },
+  { width: 812, height: 375, inset: 47, whole: true, danger: true },
+  { width: 667, height: 375, inset: 0, whole: true, danger: true },
+  { width: 640, height: 360, inset: 0, whole: true, danger: true },
+  { width: 568, height: 320, inset: 0, whole: true, danger: false },
 ];
 const label = (size) => `${size.width}x${size.height} inset ${size.inset}`;
 
@@ -288,6 +291,11 @@ test.describe('in German on a rebreather at a paused safety stop', () => {
       const fit = await pageFit(page);
       if (size.whole && fit.scroll > fit.client) failures.push(`${at}: the loop page scrolls, ${fit.client} of ${fit.scroll} px`);
       if (fit.client < 40) failures.push(`${at}: the loop page has ${fit.client} px`);
+      // From 380 px of height down the page's heading is not drawn to make
+      // the room, and still names the region for assistive technology.
+      const heading = await page.locator('.gas-info-heading').boundingBox();
+      if ((heading !== null && heading.width > 1) !== (size.height > 380)) failures.push(`${at}: the page's heading is ${heading?.width} px wide`);
+      await expect(page.getByRole('region', { name: /Gas information · Rebreather/ })).toHaveCount(1);
       await press(page, 'i');
 
       // Learn's panel stands in the same room; it scrolls in what is left.
@@ -332,6 +340,7 @@ test.describe('in German on a rebreather at a paused safety stop', () => {
       const hiddenByPage = rows.filter((row) => !withPage.includes(row));
       if (hiddenByPage.length > 0) failures.push(`${at}: the page hides ${hiddenByPage} under a danger row`);
       const fit = await pageFit(page);
+      if (size.danger && fit.scroll > fit.client) failures.push(`${at}: the loop page scrolls under a danger row, ${fit.client} of ${fit.scroll} px`);
       if (fit.client < 40) failures.push(`${at}: the loop page has ${fit.client} px`);
       await press(page, 'i');
     }

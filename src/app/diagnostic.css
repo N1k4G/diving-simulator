@@ -2185,7 +2185,7 @@ summary:focus-visible {
      bottom left, as wide as the room left of the pad (as before);
    - between the HUD and the dock, left of the pad, is the room the page,
      the notice, the instructor panel and the onboarding hint share. A gas
-     page and the instructor panel scroll in what is left; the hint stands
+     page is whole in it (#349), the instructor panel scrolls; the hint stands
      at its top, as on a phone upright (#258), so the room is never two
      things at once: legacy's toast is not drawn over an information page,
      and the hint is not drawn over the panel (it stays announced).
@@ -2403,34 +2403,121 @@ summary:focus-visible {
     }
   }
 
+  /* The pages (#349) are whole in this room, which is as short as 68px
+     (a rebreather's, 812x375 under a gesture bar) to 100px (568x320): the
+     padding, the gaps and the line height close up, the cylinder blocks
+     stand in as many columns as 7rem allows, a row's label and value stand
+     6px apart, and the tissue bars are 2rem. */
   .gas-info {
-    padding: 0.4rem 0.6rem;
+    position: relative;
+    padding: 0.25rem 0.5rem;
+    line-height: 1.1;
   }
 
   .gas-info-heading {
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.125rem;
+    line-height: 1.1;
   }
 
   .gas-info-body {
-    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-    gap: 0.4rem 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: 0.25rem 0.5rem;
   }
 
   .gas-info dl {
     grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-    gap: 0.1rem 0.75rem;
+    gap: 0 0.5rem;
+  }
+
+  .gas-info dl div {
+    gap: 0.25rem;
   }
 
   .gas-info dd {
     font-size: 0.85rem;
   }
 
+  .gas-info dt,
+  .gas-info dd,
+  .gas-info-caption {
+    line-height: 1.1;
+  }
+
   .gas-info-block-title {
+    margin-bottom: 0.05rem;
+    line-height: 1.1;
+  }
+
+  .gas-info-caption {
     margin-bottom: 0.15rem;
   }
 
   .gas-info-bars {
-    height: 3rem;
+    height: 2rem;
+    padding-bottom: 0.7rem;
+  }
+
+  /* From 380px of height down the page's heading ("Gas information ·
+     Cylinders 1-3") is not drawn and stays its region's name, announced:
+     its line is what leaves a rebreather's loop page whole at 812x375
+     under a gesture bar and a technical dive's cylinder pages whole at
+     568x320. The page says what it is in its rows and block titles. */
+  @media (height <= 380px) {
+    .gas-info-heading {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  /* At 568x320 the room is 100px, and a cylinder page's three blocks of
+     four lines do not stand in it, in three columns (a label and its value
+     do not fit 117px) or in two. So each block is two lines, as wide as the
+     panel: the title and the mix on the first, the pressure and the
+     maximum operating depth on the second. The list keeps its own element
+     and its order; the title stands over its empty first cell. */
+  @media (height <= 340px) {
+    .gas-info {
+      padding-block: 0.125rem;
+    }
+
+    .gas-info-body {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+
+    .gas-info-block:has(> .gas-info-block-title) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 0.5rem;
+    }
+
+    .gas-info-block-title {
+      grid-area: 1 / 1;
+      margin: 0;
+    }
+
+    .gas-info-block:has(> .gas-info-block-title) dl {
+      grid-area: 1 / 1 / 3 / 3;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+    }
+
+    .gas-info-block:has(> .gas-info-block-title) dl div:nth-child(1) {
+      grid-area: 1 / 2;
+    }
+
+    .gas-info-block:has(> .gas-info-block-title) dl div:nth-child(2) {
+      grid-area: 2 / 1;
+    }
+
+    .gas-info-block:has(> .gas-info-block-title) dl div:nth-child(3) {
+      grid-area: 2 / 2;
+    }
   }
 
   /* The warning's bar, as on a phone upright (above): across the topbar's
