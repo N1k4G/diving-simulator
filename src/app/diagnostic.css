@@ -1179,7 +1179,7 @@ summary:focus-visible {
    The short form is an aria-hidden span, so it is not read; the
    paragraph's words are, visually hidden.
    tests/help-overlay.spec.js measures it from 320 to 430 px. */
-@media (width <= 720px), (height <= 600px) and (orientation: landscape) {
+@media (width <= 720px), (height <= 500px) and (orientation: landscape) {
   .speed-chip {
     position: absolute;
     z-index: 1;
@@ -2186,7 +2186,7 @@ summary:focus-visible {
    them, and the loop's PO2, the setpoint and the scrubber stay (owner,
    2026-11-15), as do depth, the ascent rate, the dive time, NDL and the stop.
    Rows hide only while no warning shows and no row is in its danger state. */
-@media (height <= 600px) and (orientation: landscape) {
+@media (height <= 500px) and (orientation: landscape) {
   #app {
     padding: 0;
   }
@@ -2271,7 +2271,15 @@ summary:focus-visible {
     width: var(--wreck-hud-width);
     padding: 0.5rem 0.75rem;
     row-gap: 0.125rem;
-    column-gap: 1.5rem;
+    column-gap: 1rem;
+  }
+
+  /* Labels without letter-spacing, as upright (#258): on a wider font than
+     Windows has (Verdana's, DejaVu Sans, what a Linux runner draws) "No-
+     decompression time" and its value stand 239 px wide in a 225 px column
+     and wrapped, a row taller, into the pad. */
+  .wreck-hud dt {
+    letter-spacing: 0;
   }
 
   .wreck-hud dd {
@@ -2290,6 +2298,13 @@ summary:focus-visible {
   /* The stop's value is the longest, so its row takes both columns: one line
      where it stood in one column on two. */
   .wreck-hud [data-hud-metric="safetyStop"] {
+    grid-column: 1 / -1;
+  }
+
+  /* So does the rule of thirds', "Outbound · 100%" being 255 px wide on the
+     wider font. It is the last row, so it takes no line that its cell left
+     empty. */
+  .wreck-hud [data-hud-metric="thirds"] {
     grid-column: 1 / -1;
   }
 
@@ -2355,6 +2370,13 @@ summary:focus-visible {
 
     .wreck-hud dd {
       line-height: 1rem;
+    }
+
+    /* NDL's row, the next longest, takes both columns here too: the HUD
+       ends one line lower on every font, and about 10 px, not 4 or less,
+       above the pad whatever the font. */
+    .wreck-hud [data-hud-metric="ndl"] {
+      grid-column: 1 / -1;
     }
 
     .wreck-shell:has(> .onboarding-hint:not(:empty)):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
