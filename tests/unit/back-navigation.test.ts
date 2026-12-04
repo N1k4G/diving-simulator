@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { diveBackAction, type DiveBackAction, type DiveOverlays } from "../../src/app/back-policy";
+import {
+  debriefingBackAction,
+  diveBackAction,
+  type DiveBackAction,
+  type DiveOverlays,
+} from "../../src/app/back-policy";
 import { instructorPanelShown } from "../../src/app/instructor-panel";
 import { BackHandlerStack } from "../../src/platform/back-handlers";
 
@@ -116,5 +121,14 @@ describe("back over a dive (#296)", () => {
     expect(
       diveBackAction({ ...NOTHING_OPEN, instructorPanel: instructorPanelShown(true, false, { help: false, gasInfo: false }) }),
     ).toBe("pause");
+  });
+});
+
+// The setup screen is the start destination: back leaves the app only from
+// it and the gate, and the screens after a dive lead back to it (#296).
+describe("back on the debriefing (#296)", () => {
+  it("closes its help first, then dives again, to the setup screen", () => {
+    expect(debriefingBackAction(true)).toBe("close-help");
+    expect(debriefingBackAction(false)).toBe("dive-again");
   });
 });

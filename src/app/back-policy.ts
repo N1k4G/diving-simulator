@@ -45,3 +45,12 @@ export function diveBackAction(open: Readonly<DiveOverlays>): DiveBackAction {
   if (open.instructorPanel) return "close-instructor";
   return "pause";
 }
+
+/**
+ * Back on the debriefing: its help closes first, and with none open back is
+ * Dive again, to the setup screen, the start destination, where back leaves
+ * the app (#296). The game over's back is its Retry, with nothing over it.
+ */
+export function debriefingBackAction(helpOpen: boolean): "close-help" | "dive-again" {
+  return helpOpen ? "close-help" : "dive-again";
+}

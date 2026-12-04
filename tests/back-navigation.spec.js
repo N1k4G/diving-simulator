@@ -143,7 +143,7 @@ test('back on the gate and the setup screen is the platform\'s; on the safety te
   expect(await pressBack(page)).toBe(false);
 });
 
-test('a dive ended in a game over leaves no back handler, and the next dive has one', async ({ page }) => {
+test('back on the game over is Retry, to the setup screen as it was, and each dive has one handler', async ({ page }) => {
   await openOnGate(page);
   // A 0% oxygen mix goes hypoxic at once and fails in about 10 s
   // (tests/game-over.spec.js).
@@ -156,16 +156,28 @@ test('a dive ended in a game over leaves no back handler, and the next dive has 
   expect(await handlerCount(page)).toBe(1);
 
   await expect(page.locator('[data-game-over]')).toBeVisible({ timeout: 30_000 });
+  // The dive's handler went with it; the game over's is its own.
+  expect(await handlerCount(page)).toBe(1);
+  expect(await pressBack(page)).toBe(true);
+  await page.locator('.setup-screen').waitFor();
+  await expect(page.locator('[data-game-over]')).toHaveCount(0);
+  await expect(page.locator('[data-setup-group=mode] [data-setup-option=tec]')).toBeChecked();
+  await expect(page.locator('[data-setup-value=oxygen]')).toContainText('0');
+  // The start destination: back there is the platform's.
   expect(await handlerCount(page)).toBe(0);
   expect(await pressBack(page)).toBe(false);
-  await expect(page.locator('[data-game-over]')).toBeVisible();
+  await expect(page.locator('.setup-screen')).toBeVisible();
 
-  await page.locator('[data-retry]').click();
-  await page.locator('.setup-screen').waitFor();
-  expect(await handlerCount(page)).toBe(0);
+  // The next dive has one handler, and Retry by its button removes the game
+  // over's as back does.
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   expect(await handlerCount(page)).toBe(1);
+  await beginDescent(page);
+  await expect(page.locator('[data-game-over]')).toBeVisible({ timeout: 30_000 });
+  await page.locator('[data-retry]').click();
+  await page.locator('.setup-screen').waitFor();
+  expect(await handlerCount(page)).toBe(0);
 });
 
 test('back holds a drill\'s decision and ends its debriefing, as its Continue does', async ({ page }) => {
@@ -195,7 +207,7 @@ test('back holds a drill\'s decision and ends its debriefing, as its Continue do
   await expect(help(page)).toBeHidden();
 });
 
-test('back on the debriefing closes its help, and with none open is the platform\'s', async ({ page }) => {
+test('back on the debriefing closes its help, then is Dive again, to the setup screen', async ({ page }) => {
   // A dive ended at the surface, as tests/help-overlay.spec.js builds one.
   await resumeEditedDive(page, (state) => {
     const endS = 1530;
@@ -221,10 +233,11 @@ test('back on the debriefing closes its help, and with none open is the platform
   await expect(help(page)).toBeVisible();
   expect(await pressBack(page)).toBe(true);
   await expect(help(page)).toBeHidden();
-  expect(await pressBack(page)).toBe(false);
   await expect(page.locator('[data-post-dive]')).toBeVisible();
-
-  await page.locator('[data-dive-again]').click();
+  expect(await pressBack(page)).toBe(true);
   await page.locator('.setup-screen').waitFor();
+  await expect(page.locator('[data-post-dive]')).toHaveCount(0);
+  await expect(help(page)).toHaveCount(0);
   expect(await handlerCount(page)).toBe(0);
+  expect(await pressBack(page)).toBe(false);
 });

@@ -59,11 +59,11 @@ export type BackHandler = () => boolean;
  * does without the app (a native app exits). What the app registers is
  * A6's policy (#296, docs/decisions.md): over a dive, what is open closes,
  * the topmost first, and with nothing open the help pauses the dive; the
- * safety text after the gate and the unavailable site's panel go back to the
- * setup screen; the debriefing closes its help. Each screen registers as it
- * opens and removes its handler as it goes. The gate, the setup screen, the
- * game over and the start error register nothing, and the debriefing passes
- * a back with no help open, so back leaves the app from them.
+ * safety text after the gate, the unavailable site's panel, the game over
+ * and the debriefing, its help closed first, go back to the setup screen,
+ * the start destination, as their buttons do. Each screen registers as it
+ * opens and removes its handler as it goes. The gate, the setup screen and
+ * the start error register nothing, so back leaves the app from them.
  * `BackHandlerStack` (back-handlers.ts) asks the handlers in that order.
  */
 export interface BackNavigation {

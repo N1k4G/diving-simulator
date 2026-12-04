@@ -60,7 +60,7 @@ import { drawDiveSeed } from "./dive-seed";
 import { helpPausesDive, type HelpContext } from "./help-content";
 import { createHelpButton, createHelpOverlay } from "./help-overlay";
 import { createDrillOverlay } from "./drill-overlay";
-import { diveBackAction } from "./back-policy";
+import { debriefingBackAction, diveBackAction } from "./back-policy";
 import {
   HINT_MESSAGES,
   hintOpacity,
@@ -373,7 +373,8 @@ async function loadSavedDive(services: AppServices): Promise<SaveGame | null> {
 }
 
 // Gate -> setup -> dive. The gate and the setup screen are the app's top
-// level (#296): neither registers a back handler, so the platform's back
+// level, the setup its start destination, to which every other screen's back
+// leads (#296): neither registers a back handler, so the platform's back
 // leaves the app from them. The setup screen owns a keyboard listener, so its
 // disposer runs before anything else is mounted; leaving it attached would
 // let `1`-`8` keep reconfiguring a dive that had already started.
@@ -1017,8 +1018,21 @@ async function startWreckSimulation(
     const next = setupForNextDive(setup, controller.authoritativeState);
     teardown();
     clearSave(repository);
-    // A top-level screen, as the debriefing is (#296): no back handler, so
-    // back leaves the app; the dive is over and its save cleared.
+    // Back to the setup, keeping what was configured, as legacy's Enter
+    // returns to its gas setup with the same settings. For a resumed dive
+    // that is the setup rebuilt from its save (#191). A rebreather's
+    // cylinders stay as the dive left them (setupForNextDive).
+    const retry = () => {
+      stopBack();
+      disposeGameOver();
+      showSetupScreen(services, root, locale, next);
+    };
+    // The platform's back is Retry (#296): the setup screen is where back
+    // leaves the app from, so it leads there, as Retry does.
+    const stopBack = services.platform.backNavigation.onBack(() => {
+      retry();
+      return true;
+    });
     const disposeGameOver = renderGameOverScreen(root, {
       locale,
       content: {
@@ -1029,14 +1043,7 @@ async function startWreckSimulation(
         // The only site that renders is the wreck (RENDERABLE_SITES).
         overhead: siteGameplay("wreck")?.hasOverhead ?? false,
       },
-      // Back to the setup, keeping what was configured, as legacy's Enter
-      // returns to its gas setup with the same settings. For a resumed dive
-      // that is the setup rebuilt from its save (#191). A rebreather's
-      // cylinders stay as the dive left them (setupForNextDive).
-      onRetry: () => {
-        disposeGameOver();
-        showSetupScreen(services, root, locale, next);
-      },
+      onRetry: retry,
     });
   };
   /** The save on pagehide and in the background, of a dive not yet over. */
@@ -1185,13 +1192,18 @@ function endInPostDive(
     }),
     hints: hintStore,
   });
-  // The platform's back closes the help over it (#296). With none open the
-  // debriefing is a top-level screen: the dive behind it is over and its save
-  // cleared, so there is nothing to go back to, and back is the platform's,
-  // which leaves the app, as legacy's Escape does nothing here.
+  const diveAgain = () => {
+    stopBack();
+    help.destroy();
+    dispose();
+    showSetupScreen(services, root, locale, setupForNextDive(setup, state));
+  };
+  // The platform's back closes the help over it (#296), and with none open is
+  // Dive again: the setup screen is where back leaves the app from, so it
+  // leads there, as Dive again does.
   const stopBack = services.platform.backNavigation.onBack(() => {
-    if (!help.isOpen) return false;
-    help.close();
+    if (debriefingBackAction(help.isOpen) === "close-help") help.close();
+    else diveAgain();
     return true;
   });
   const dispose = renderPostDiveScreen(root, {
@@ -1200,12 +1212,7 @@ function endInPostDive(
       // The only site that renders is the wreck (RENDERABLE_SITES).
       overheadSite: siteGameplay("wreck")?.hasOverhead ?? false,
     }),
-    onDiveAgain: () => {
-      stopBack();
-      help.destroy();
-      dispose();
-      showSetupScreen(services, root, locale, setupForNextDive(setup, state));
-    },
+    onDiveAgain: diveAgain,
     onHelp: () => help.open(),
   });
 }
