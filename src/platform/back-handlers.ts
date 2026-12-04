@@ -3,9 +3,10 @@ import type { BackHandler, BackNavigation } from "./platform-services";
 /**
  * The back handlers the app has registered, asked newest first, as the
  * `BackNavigation` contract says (#137 A6, #296). A native shell's back
- * navigation is one of these: on the platform's back action it calls
- * `back()`, and where that returns false it does what the platform does
- * without the app (#296's native half). The browser's asks none
+ * navigation is one of these: on the App plugin's `backButton` it calls
+ * `back()`, and where that returns false it does what the plugin documents:
+ * back through the WebView's history where there is some, otherwise it
+ * leaves the app (`native-platform.ts`, #294). The browser's asks none
  * (`BROWSER_BACK_NAVIGATION`). Tests give the app one to press back with.
  */
 export class BackHandlerStack implements BackNavigation {
