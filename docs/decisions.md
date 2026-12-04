@@ -173,6 +173,22 @@ inside the WebView.
   gate, the setup, post-dive and game-over screens, the controls and their
   accessible names, the surface prompt, the location row and the status
   chip's "Simulation running".
+- Text scaling is tested with a text multiplier as the primary model and a root
+  font size as the secondary one (#169, 2026-12-04). Android's WebView, which
+  the Capacitor shell runs in, scales text by the system font scale after CSS
+  values are computed, so rem and px boxes do not grow; Chrome on Android and
+  a desktop default font size scale the root, so rem boxes grow with their
+  text. `tests/helpers/text-zoom.cjs` emulates both. `tests/text-scaling.spec.js`
+  holds the safety gate and every setup state (recreational, technical with
+  each cylinder tab, rebreather, each available site, the safety text reviewed
+  from the setup) to no sideways scroll, no cut or ellipsised text, 44 px
+  targets 8 px apart, a stepper value clear of its buttons and a reachable
+  primary action, in English and German, portrait 390 x 844 and landscape
+  844 x 390: 130, 150 and 200 % in the text model, 130 and 200 % in the root
+  model. The dive HUD, the post-dive screen and the help overlay are not under
+  that test: the HUD waits for the owner's decisions on #169 (the scale range to
+  guarantee, and whether the HUD scales or keeps a fixed size like a device's
+  display, which would need a stated exception to WCAG 1.4.4 here).
 
 ### Performance evidence
 
