@@ -53,12 +53,14 @@ async function startTecDive(page, configure) {
 }
 
 /**
- * Starts a recreational dive, edits its save with `edit` and resumes it, with
- * the hints dismissed and Training Drills switched as `drills` says.
+ * Starts a dive (recreational unless `mode` says), edits its save with
+ * `edit` and resumes it, with the hints dismissed and Training Drills
+ * switched as `drills` says.
  */
-async function resumeEditedDive(page, edit, drills = false) {
+async function resumeEditedDive(page, edit, drills = false, mode = null) {
   await openOnGate(page);
   await page.locator('[data-accept-safety]').click();
+  if (mode) await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
   await page.locator('[data-start-dive]').click();
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await descendTo(page, 1);
@@ -178,6 +180,31 @@ test('back on the game over is Retry, to the setup screen as it was, and each di
   await page.locator('[data-retry]').click();
   await page.locator('.setup-screen').waitFor();
   expect(await handlerCount(page)).toBe(0);
+});
+
+// On a rebreather on a short screen held upright a warning leaves the open
+// panel announced but not drawn (#339). Back passes it by, as a panel not
+// there, and pauses: the panel stays on, drawn again once there is room.
+test('back passes an instructor panel that is on but not drawn, and pauses the dive', async ({ page }) => {
+  await resumeEditedDive(page, (state) => {
+    Object.assign(state, { depthM: 9, maxDepthM: 20, verticalVelocityMpm: 0 });
+    state.ccr.oxygenCylinderPressureBar = 25;
+  }, false, 'ccr');
+  await expect(page.locator('.wreck-hud [data-hud-metric="oxygenCylinder"]')).toHaveAttribute('data-danger', '');
+  await page.keyboard.press('l');
+  await expect(page.locator('[data-instructor-toggle]')).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 375, height: 553 });
+  await expect.poll(() => panel(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width * box.height > 1;
+  })).toBe(false);
+  expect(await pressBack(page)).toBe(true);
+  await expect(help(page)).toBeVisible();
+  await expect(page.locator('[data-instructor-toggle]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await pressBack(page)).toBe(true);
+  await expect(help(page)).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(panel(page)).toBeVisible();
 });
 
 test('back holds a drill\'s decision and ends its debriefing, as its Continue does', async ({ page }) => {

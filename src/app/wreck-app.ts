@@ -954,9 +954,13 @@ async function startWreckSimulation(
       help: helpOpen,
       drill: lastFrame?.drill?.phase ?? null,
       gasPage,
+      // Shown and drawn: on a rebreather on a short screen held upright a
+      // warning leaves the open panel announced but not drawn, 1x1 and
+      // clipped (#339), and back then pauses as with nothing open.
       instructorPanel:
         lastFrame !== null &&
-        instructorPanelShown(instructorOn, instructorAvailable(lastFrame), { help: helpOpen, gasInfo: gasPage }),
+        instructorPanelShown(instructorOn, instructorAvailable(lastFrame), { help: helpOpen, gasInfo: gasPage }) &&
+        isDrawn(hud.instructor.panel),
     });
     if (action === "close-help") help.close();
     else if (action === "end-drill-debrief") controller.dismissDrillDebrief();
@@ -2053,6 +2057,13 @@ function setMetricHidden(value: HTMLElement, hidden: boolean): void {
   if (row) {
     row.hidden = hidden;
   }
+}
+
+// Whether the stylesheet draws `element`: one it keeps only for a screen
+// reader is 1x1 and clipped (the visually hidden pattern, #258, #339).
+function isDrawn(element: HTMLElement): boolean {
+  const box = element.getBoundingClientRect();
+  return box.width > 1 && box.height > 1;
 }
 
 function appendMetric(
