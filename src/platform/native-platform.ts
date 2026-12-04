@@ -1,6 +1,7 @@
 import { App } from "@capacitor/app";
 import type { PluginListenerHandle } from "@capacitor/core";
 
+import type { LifecycleDocument } from "../app/lifecycle";
 import { BackHandlerStack } from "./back-handlers";
 import { createBrowserPlatformServices } from "./browser-platform";
 import type {
@@ -16,6 +17,8 @@ import type {
 export interface NativeEnvironment {
   /** The browser's services, whose store and wake lock the shell keeps. */
   readonly browser?: PlatformServices;
+  /** The WebView's page, whose visibility the foreground waits for. */
+  readonly document?: LifecycleDocument;
   /** Walks the WebView's history back one entry. */
   readonly historyBack?: () => void;
 }
@@ -37,7 +40,12 @@ export interface NativePlatformServices extends PlatformServices {
  *   watched too: `resume` comes only after a first `pause`, and `getState()`
  *   reports inactive until the activity's first `onResume`, so the change
  *   that `appStateChange` reports there is what brings an app read as
- *   inactive at start to the foreground.
+ *   inactive at start to the foreground. The app is in the foreground only
+ *   while the plugin reports it active and the page is visible: the plugin
+ *   reports `onResume` before the WebView shows the page again, and a wake
+ *   lock asked for then, on a hidden page, is refused (#357 pre-review), so
+ *   the foreground waits for the page's `visibilitychange` to visible. A
+ *   pause in the meantime leaves it in the background, told nothing.
  * - The back is a `BackHandlerStack` asked on the plugin's `backButton`. A
  *   listener for it turns off the plugin's own back, which walks the
  *   WebView's history, so where no handler takes the back this does what the
@@ -56,12 +64,12 @@ export async function createNativePlatformServices(
 ): Promise<NativePlatformServices> {
   const browser = environment.browser ?? createBrowserPlatformServices();
   const historyBack = environment.historyBack ?? (() => window.history.back());
-  const lifecycle = new NativeLifecycle();
+  const lifecycle = new NativeLifecycle(environment.document ?? document);
   const backNavigation = new BackHandlerStack();
   let changeReported = false;
-  const report = (inForeground: boolean) => {
+  const report = (active: boolean) => {
     changeReported = true;
-    lifecycle.report(inForeground);
+    lifecycle.report(active);
   };
 
   const handles: PluginListenerHandle[] = await Promise.all([
@@ -87,7 +95,8 @@ export async function createNativePlatformServices(
       lifecycle.report(isActive);
     }
   } catch (error) {
-    // Unread, the app is taken to be in the foreground, where it starts.
+    // Unread, the app is taken to be active, as it starts; the page's
+    // visibility still decides.
     console.error(error);
   }
 
@@ -97,15 +106,29 @@ export async function createNativePlatformServices(
     backNavigation,
     wakeLock: browser.wakeLock,
     dispose: async () => {
+      lifecycle.stop();
       await Promise.all(handles.map((handle) => handle.remove()));
     },
   };
 }
 
-/** `AppLifecycle` over the state the App plugin reports. */
+/**
+ * `AppLifecycle` over the state the App plugin reports and the page's
+ * visibility: in the foreground while the one says active and the other
+ * visible.
+ */
 class NativeLifecycle implements AppLifecycle {
-  #inForeground = true;
+  readonly #doc: LifecycleDocument;
+  readonly #onVisibilityChange = () => this.#update();
+  #active = true;
+  #inForeground: boolean;
   readonly #watchers = new Set<{ readonly listener: LifecycleListener }>();
+
+  constructor(doc: LifecycleDocument) {
+    this.#doc = doc;
+    this.#inForeground = this.#visible();
+    doc.addEventListener("visibilitychange", this.#onVisibilityChange);
+  }
 
   get inForeground(): boolean {
     return this.#inForeground;
@@ -124,8 +147,24 @@ class NativeLifecycle implements AppLifecycle {
     };
   }
 
+  /** What the App plugin reports: the activity active or not. */
+  report(active: boolean): void {
+    this.#active = active;
+    this.#update();
+  }
+
+  /** Stops following the page's visibility. */
+  stop(): void {
+    this.#doc.removeEventListener("visibilitychange", this.#onVisibilityChange);
+  }
+
+  #visible(): boolean {
+    return this.#doc.visibilityState !== "hidden";
+  }
+
   /** Tells every watcher once per change; a state already held changes nothing. */
-  report(inForeground: boolean): void {
+  #update(): void {
+    const inForeground = this.#active && this.#visible();
     if (inForeground === this.#inForeground) {
       return;
     }

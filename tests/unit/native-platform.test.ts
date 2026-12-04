@@ -8,6 +8,7 @@ import {
 } from "../../src/platform/browser-platform";
 import { createPlatformServices } from "../../src/platform/create-platform-services";
 import { createNativePlatformServices } from "../../src/platform/native-platform";
+import type { LifecycleDocument, WakeLockLike } from "../../src/app/lifecycle";
 import type { PlatformServices } from "../../src/platform/platform-services";
 
 // The native shell's services (#294, #296) over Capacitor's App plugin, which
@@ -67,18 +68,46 @@ class MemoryStore implements KeyValueStore {
   }
 }
 
-const fakeDocument = {
-  visibilityState: "visible" as DocumentVisibilityState,
-  addEventListener: () => undefined,
-  removeEventListener: () => undefined,
-};
+/** The WebView's page: its visibility, set by the test. */
+class FakeDocument {
+  visibilityState: DocumentVisibilityState = "visible";
+  readonly listeners = new Set<() => void>();
+  addEventListener(type: string, listener: () => void): void {
+    if (type === "visibilitychange") this.listeners.add(listener);
+  }
+  removeEventListener(type: string, listener: () => void): void {
+    if (type === "visibilitychange") this.listeners.delete(listener);
+  }
+  set(state: DocumentVisibilityState): void {
+    this.visibilityState = state;
+    for (const listener of [...this.listeners]) listener();
+  }
+}
 
-function browser(): PlatformServices {
+let page = new FakeDocument();
+const pageDocument = () => page as unknown as LifecycleDocument;
+
+/** A wake lock that, as the browser's, refuses a hidden page. */
+function wakeLockOn(doc: FakeDocument) {
+  const requests: DocumentVisibilityState[] = [];
+  const wakeLock: WakeLockLike = {
+    request: async () => {
+      requests.push(doc.visibilityState);
+      if (doc.visibilityState === "hidden") {
+        throw new DOMException("hidden", "NotAllowedError");
+      }
+      return { released: false, release: async () => undefined, addEventListener: () => undefined };
+    },
+  };
+  return { requests, wakeLock };
+}
+
+function browser(wakeLock: WakeLockLike | null = null): PlatformServices {
   const storage = new MemoryStore();
   return createBrowserPlatformServices({
     storage: () => storage,
-    document: fakeDocument,
-    wakeLock: null,
+    document: pageDocument(),
+    wakeLock,
   });
 }
 
@@ -94,6 +123,7 @@ function recorder() {
 }
 
 beforeEach(() => {
+  page = new FakeDocument();
   plugin.listeners.clear();
   plugin.state.isActive = true;
   plugin.state.stateRead = Promise.resolve();
@@ -107,7 +137,7 @@ afterEach(() => {
 
 describe("the native lifecycle (#294)", () => {
   it("maps the plugin's pause and resume to background and foreground, once per change", async () => {
-    const platform = await createNativePlatformServices({ browser: browser() });
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
     const { calls, listener } = recorder();
     platform.lifecycle.watch(listener);
     expect(platform.lifecycle.inForeground).toBe(true);
@@ -129,7 +159,7 @@ describe("the native lifecycle (#294)", () => {
 
   it("reports an app already in the background at once, to every watch", async () => {
     plugin.state.isActive = false;
-    const platform = await createNativePlatformServices({ browser: browser() });
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
     expect(platform.lifecycle.inForeground).toBe(false);
     const first = recorder();
     platform.lifecycle.watch(first.listener);
@@ -147,7 +177,7 @@ describe("the native lifecycle (#294)", () => {
   it("takes a change reported while the state is read over the state read", async () => {
     let answer: () => void = () => undefined;
     plugin.state.stateRead = new Promise((resolve) => (answer = resolve));
-    const pending = createNativePlatformServices({ browser: browser() });
+    const pending = createNativePlatformServices({ browser: browser(), document: pageDocument() });
     await vi.waitFor(() => expect(plugin.App.getState).toHaveBeenCalled());
     emit("pause");
     // The read began before the pause, so it answers active.
@@ -159,14 +189,71 @@ describe("the native lifecycle (#294)", () => {
   it("takes the app to be in the foreground where its state cannot be read", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     plugin.App.getState.mockRejectedValueOnce(new Error("bridge"));
-    const platform = await createNativePlatformServices({ browser: browser() });
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
     expect(platform.lifecycle.inForeground).toBe(true);
     expect(error).toHaveBeenCalledTimes(1);
     error.mockRestore();
   });
 
+  it("comes to the foreground only once the page is visible, so the wake lock is asked for on a visible page", async () => {
+    const { requests, wakeLock } = wakeLockOn(page);
+    const platform = await createNativePlatformServices({ browser: browser(wakeLock), document: pageDocument() });
+    const { calls, listener } = recorder();
+    // As the dive screen does (src/app/wreck-app.ts).
+    platform.lifecycle.watch({
+      background: () => {
+        listener.background();
+        platform.wakeLock.release();
+      },
+      foreground: () => {
+        listener.foreground();
+        platform.wakeLock.hold();
+      },
+    });
+    platform.wakeLock.hold();
+    await vi.waitFor(() => expect(platform.wakeLock.held).toBe(true));
+
+    emit("pause");
+    page.set("hidden");
+    emit("appStateChange", { isActive: false });
+    // onResume reports the app active before the WebView shows the page.
+    emit("appStateChange", { isActive: true });
+    emit("resume");
+    expect(platform.lifecycle.inForeground).toBe(false);
+    expect(calls).toEqual(["background"]);
+
+    page.set("visible");
+    expect(calls).toEqual(["background", "foreground"]);
+    await vi.waitFor(() => expect(platform.wakeLock.held).toBe(true));
+    expect(requests).toEqual(["visible", "visible"]);
+  });
+
+  it("leaves the app in the background where it pauses again before the page shows", async () => {
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const { calls, listener } = recorder();
+    platform.lifecycle.watch(listener);
+    emit("pause");
+    page.set("hidden");
+    emit("appStateChange", { isActive: true });
+    emit("pause");
+    page.set("visible");
+    expect(calls).toEqual(["background"]);
+
+    emit("resume");
+    expect(calls).toEqual(["background", "foreground"]);
+  });
+
+  it("goes to the background where the page is hidden while the app is active", async () => {
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const { calls, listener } = recorder();
+    platform.lifecycle.watch(listener);
+    page.set("hidden");
+    emit("pause");
+    expect(calls).toEqual(["background"]);
+  });
+
   it("stops telling a watch once it stops, and a watch stopped by another is not told", async () => {
-    const platform = await createNativePlatformServices({ browser: browser() });
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
     const first = recorder();
     const second = recorder();
     let stopSecond: () => void = () => undefined;
@@ -192,7 +279,7 @@ describe("the native lifecycle (#294)", () => {
 describe("the native back (#296)", () => {
   it("asks the app's handlers, newest first, and leaves the app where none takes it", async () => {
     const historyBack = vi.fn();
-    const platform = await createNativePlatformServices({ browser: browser(), historyBack });
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument(), historyBack });
     const asked: string[] = [];
     const removeOld = platform.backNavigation.onBack(() => {
       asked.push("old");
@@ -217,7 +304,7 @@ describe("the native back (#296)", () => {
 
   it("walks the WebView's history back where it has some and no handler takes the back", async () => {
     const historyBack = vi.fn();
-    const platform = await createNativePlatformServices({ browser: browser(), historyBack });
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument(), historyBack });
     emit("backButton", { canGoBack: true });
     expect(historyBack).toHaveBeenCalledTimes(1);
     expect(plugin.App.exitApp).not.toHaveBeenCalled();
@@ -230,7 +317,7 @@ describe("the native back (#296)", () => {
   it("logs, never throws, where the plugin refuses to leave", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     plugin.App.exitApp.mockRejectedValueOnce(new Error("refused"));
-    await createNativePlatformServices({ browser: browser() });
+    await createNativePlatformServices({ browser: browser(), document: pageDocument() });
     expect(() => emit("backButton", { canGoBack: false })).not.toThrow();
     await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
     error.mockRestore();
@@ -240,14 +327,14 @@ describe("the native back (#296)", () => {
 describe("the native services (#294)", () => {
   it("keep the browser's store and wake lock", async () => {
     const services = browser();
-    const platform = await createNativePlatformServices({ browser: services });
+    const platform = await createNativePlatformServices({ browser: services, document: pageDocument() });
     expect(platform.store).toBe(services.store);
     expect(platform.wakeLock).toBe(services.wakeLock);
     expect(platform.backNavigation).toBeInstanceOf(BackHandlerStack);
   });
 
-  it("remove every listener they added to the plugin", async () => {
-    const platform = await createNativePlatformServices({ browser: browser() });
+  it("remove every listener they added to the plugin and the page", async () => {
+    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
     expect([...plugin.listeners.keys()].sort()).toEqual([
       "appStateChange",
       "backButton",
@@ -255,11 +342,13 @@ describe("the native services (#294)", () => {
       "resume",
     ]);
     expect(listenerCount()).toBe(4);
+    expect(page.listeners.size).toBe(1);
     const { calls, listener } = recorder();
     platform.lifecycle.watch(listener);
 
     await platform.dispose();
     expect(listenerCount()).toBe(0);
+    expect(page.listeners.size).toBe(0);
     emit("pause");
     emit("backButton", { canGoBack: false });
     expect(calls).toEqual([]);
@@ -270,7 +359,7 @@ describe("the native services (#294)", () => {
 describe("createPlatformServices (#294)", () => {
   beforeEach(() => {
     // The browser's services read the page's document where none is given.
-    vi.stubGlobal("document", fakeDocument);
+    vi.stubGlobal("document", page);
   });
 
   it("assembles the browser's services off Capacitor, and loads nothing native", async () => {
@@ -305,7 +394,12 @@ describe("bootstrap.ts (#294)", () => {
       },
     }));
     vi.stubGlobal("window", {});
-    vi.stubGlobal("document", { ...fakeDocument, querySelector: () => ({}) });
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      querySelector: () => ({}),
+    });
   });
 
   afterEach(() => {
