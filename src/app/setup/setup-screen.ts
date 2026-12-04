@@ -679,7 +679,12 @@ function stepper(spec: {
   const value = element("output", "setup-stepper-value", spec.value);
   value.dataset.setupValue = spec.testId;
 
-  row.append(label, stepButton(spec.decreaseKey, spec.locale, spec.onDecrease, "decrease"), value, stepButton(spec.increaseKey, spec.locale, spec.onIncrease, "increase"));
+  // The buttons and the value in one box, so a narrow row wraps the label
+  // from them and never the controls from each other (#169).
+  const control = document.createElement("span");
+  control.className = "setup-stepper-control";
+  control.append(stepButton(spec.decreaseKey, spec.locale, spec.onDecrease, "decrease"), value, stepButton(spec.increaseKey, spec.locale, spec.onIncrease, "increase"));
+  row.append(label, control);
   return row;
 }
 
@@ -695,9 +700,12 @@ function readout(spec: {
   row.dataset.setupReadout = spec.testId;
   const value = element("output", "setup-stepper-value", spec.value);
   value.dataset.setupValue = spec.testId;
+  const control = document.createElement("span");
+  control.className = "setup-stepper-control";
+  control.append(value);
   row.append(
     element("span", "setup-stepper-label", translate(spec.locale, spec.labelKey)),
-    value,
+    control,
   );
   return row;
 }

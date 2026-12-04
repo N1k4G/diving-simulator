@@ -33,8 +33,11 @@ body {
 
 /* The pre-dive and result screens keep clear of a cutout and the gesture bar
    (#137 A7); the dive's shell pads its own controls instead, so its stage
-   still reaches the screen's edges. */
+   still reaches the screen's edges. The column is minmax(0, 1fr), not the
+   implicit auto: an auto track grows to its screen's min-content, so one long
+   word at a large text size widened the whole screen past the window (#169). */
 #app:not(:has(.wreck-shell)) {
+  grid-template-columns: minmax(0, 1fr);
   padding:
     calc(2rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))
     calc(2rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))
@@ -63,6 +66,8 @@ summary:focus-visible {
 .safety-gate,
 .start-error {
   width: min(100%, 44rem);
+  /* A word longer than the line breaks rather than runs out of the panel. */
+  overflow-wrap: anywhere;
   padding: clamp(1.5rem, 5vw, 3rem);
   border: 1px solid rgb(129 226 241 / 35%);
   border-radius: 1.25rem;
@@ -111,7 +116,7 @@ summary:focus-visible {
 }
 
 .methodology {
-  padding: 0.9rem 1rem;
+  padding: 0 1rem 0.9rem;
   border: 1px solid rgb(129 226 241 / 18%);
   border-radius: 0.75rem;
   background: rgb(129 226 241 / 5%);
@@ -119,6 +124,10 @@ summary:focus-visible {
 }
 
 .methodology summary {
+  /* A 44 px target (docs/decisions.md, "Accessibility and localization");
+     the box's top padding moved into it so the card keeps its height. */
+  min-height: 2.75rem;
+  padding-block: 0.6rem;
   cursor: pointer;
   color: #e9fbff;
   font-weight: 750;
@@ -2492,6 +2501,7 @@ summary:focus-visible {
   max-height: calc(100vh - 4rem);
   max-height: calc(100dvh - 4rem - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
   overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: clamp(1.25rem, 4vw, 2.5rem);
   border: 1px solid rgb(129 226 241 / 35%);
   border-radius: 1.25rem;
@@ -2530,6 +2540,9 @@ summary:focus-visible {
 }
 
 .setup-group {
+  /* A fieldset's default min-width is its content's, which at a large text
+     size is wider than the screen (#169). */
+  min-width: 0;
   margin: 0 0 1.25rem;
   padding: 0.9rem 1rem 1rem;
   border: 1px solid rgb(129 226 241 / 18%);
@@ -2558,6 +2571,7 @@ summary:focus-visible {
      0.6rem plus the border, which clears 8px at the 16px root. */
   display: inline-flex;
   min-height: 2.75rem;
+  max-width: 100%;
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.85rem;
@@ -2577,7 +2591,13 @@ summary:focus-visible {
   opacity: 0.55;
 }
 
+.setup-choice > span,
+.setup-choice-reason {
+  min-width: 0;
+}
+
 .setup-choice input {
+  flex-shrink: 0;
   width: 1.1rem;
   height: 1.1rem;
   accent-color: #83d9e7;
@@ -2589,6 +2609,7 @@ summary:focus-visible {
 }
 
 .setup-preset {
+  max-width: 100%;
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0.5rem 0.85rem;
@@ -2613,20 +2634,57 @@ summary:focus-visible {
   background: rgb(131 217 231 / 18%);
 }
 
+/* The label takes what the controls leave; when that is less than its
+   longest word (a large text size on a phone) the row wraps and the label
+   takes a line of its own. The buttons and the value are one box
+   (.setup-stepper-control) that never wraps, so they stay on one line, at the
+   right. Its value's box never shrinks below its text, so it cannot meet a
+   button (#169). */
 .setup-stepper {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
   margin: 0 0 1rem;
+
+  /* A row under 12 em wide, in its own text size, gives its label a line to
+     itself and lets a word longer than the line break, so nothing runs off
+     either edge. */
+  container-type: inline-size;
 }
 
 .setup-stepper-label {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: min-content;
+  overflow-wrap: break-word;
   color: #b9dbe0;
 }
 
+@container (width < 12em) {
+  .setup-stepper-label {
+    flex-basis: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.setup-stepper-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+
+  /* px for the same reason as the value's width: a larger root font size
+     would spend the room the text needs on air between the controls. */
+  gap: 9.6px;
+  margin-left: auto;
+}
+
 .setup-stepper-value {
-  min-width: 6rem;
+  flex: 0 0 auto;
+
+  /* px, not rem: the box is for a value of a few characters, and under a
+     larger root font size 6rem would be wider than the text needs (#169). */
+  min-width: 96px;
   color: #e9fbff;
   font-family: ui-monospace, monospace;
   font-weight: 750;
@@ -2636,8 +2694,8 @@ summary:focus-visible {
 .setup-step {
   /* flex-shrink: 0 for the same reason as .audio-control (#137 A15): a touch
      target is the one box that must not give when the row is squeezed. */
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   border: 1px solid rgb(131 217 231 / 48%);
   border-radius: 0.65rem;
