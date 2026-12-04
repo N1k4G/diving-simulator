@@ -96,7 +96,7 @@ async function resume(page, mode, { hint = false, edit = () => {}, stopRow = tru
  * the same with a row in its danger state, where every HUD row stays and the
  * room is shorter by the cylinder rows': the page is whole down to 640x360,
  * and at 568x320 it scrolls in the room that is left (a rebreather's loop
- * page with its O2 cylinder low shows 68 of 83 px) and keeps 40 px.
+ * page with its O2 cylinder low shows 68 of 94 px on the Linux CI fonts) and keeps 40 px.
  */
 const SIZES = [
   { width: 844, height: 390, inset: 0, whole: true, danger: true },
