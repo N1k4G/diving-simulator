@@ -22,11 +22,8 @@ const { acceptSafetyGate, descendTo, expectSetupWithoutGate, openWithClearedStor
 //   - every in-dive control stands inside the viewport and is at least 44 px.
 //
 // Not asserted here, on purpose: that the HUD and the controls do not
-// overlap, where the hint stands and that the bottom controls are on screen on
-// a short landscape screen. Those are #256 (844x390, 667x375; its text puts
-// the D-pad below the fold, about 154 px off screen at 844x390) and, at 320 px,
-// #258. The bottom edge is therefore checked in portrait only, as
-// tests/viewport.spec.js does. The diver's facing is checked in the save only,
+// overlap and where the hint stands (tests/short-landscape.spec.js and
+// tests/onboarding-hints.spec.js do), and, at 320 px, #258. The diver's facing is checked in the save only,
 // which carries it since v21 (#137 A4b): nothing else but the canvas does.
 
 const SAVE_KEY = 'diving-simulator.save-game';
@@ -195,9 +192,7 @@ function controlBoxes(page) {
 async function expectControlsInside(page, size) {
   const found = await controlBoxes(page);
   expect(found.length, 'the controls are on screen').toBeGreaterThanOrEqual(6);
-  // The bottom edge in portrait only: on a short landscape screen the D-pad
-  // sits below the fold, which is #256's.
-  const bottomLimit = size.height > size.width ? size.height + 0.5 : Infinity;
+  const bottomLimit = size.height + 0.5;
   const outside = found.filter((box) => box.l < -0.5 || box.t < -0.5 || box.r > size.width + 0.5 || box.b > bottomLimit);
   expect(outside, `controls inside the ${size.width}x${size.height} viewport`).toEqual([]);
   const small = found.filter((box) => box.w < MIN_TARGET_PX - 0.5 || box.h < MIN_TARGET_PX - 0.5);

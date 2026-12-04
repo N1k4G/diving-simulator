@@ -1179,7 +1179,7 @@ summary:focus-visible {
    The short form is an aria-hidden span, so it is not read; the
    paragraph's words are, visually hidden.
    tests/help-overlay.spec.js measures it from 320 to 430 px. */
-@media (width <= 720px) {
+@media (width <= 720px), (height <= 500px) and (orientation: landscape) {
   .speed-chip {
     position: absolute;
     z-index: 1;
@@ -2158,6 +2158,324 @@ summary:focus-visible {
 @media (width <= 360px) and (height > 600px) and (orientation: portrait), (width <= 720px) and (600px < height <= 700px) and (orientation: portrait) and (aspect-ratio < 58 / 74) {
   .wreck-shell:has(.instructor-panel:not([hidden])):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
     display: none;
+  }
+}
+
+/* A phone held sideways (#256): 844x390, 812x375, 667x375, 640x360 and
+   568x320, with side insets up to 59px. Until here the shell was held at
+   its 34rem (544px) or 30rem (480px) minimum, taller than the screen, so
+   the dive scrolled and the D-pad, the dock and an open page stood below the
+   fold. Now the shell is the screen, and everything the dive shows stands
+   on it in one arrangement, 8px apart:
+
+   - the topbar is one row of 44px buttons, the title shrunk, and the
+     warning's bar over it as on a phone upright (above);
+   - the HUD, two columns, is the left column's top, as wide as 32rem and
+     left of Learn; its rows stand closer;
+   - the D-pad, 10rem by 6.5rem, is the bottom right, and the dock the
+     bottom left, as wide as the room left of the pad (as before);
+   - between the HUD and the dock, left of the pad, is the room the page,
+     the notice, the instructor panel and the onboarding hint share. A gas
+     page and the instructor panel scroll in what is left; the hint stands
+     at its top, as on a phone upright (#258), so the room is never two
+     things at once: legacy's toast is not drawn over an information page,
+     and the hint is not drawn over the panel (it stays announced).
+
+   While a page or the panel is open the O2, diluent and Loop cylinder rows
+   leave the HUD, as on a phone upright (#258, #271, #339): the page shows
+   them, and the loop's PO2, the setpoint and the scrubber stay (owner,
+   2026-11-15), as do depth, the ascent rate, the dive time, NDL and the stop.
+   Rows hide only while no warning shows and no row is in its danger state. */
+@media (height <= 500px) and (orientation: landscape) {
+  #app {
+    padding: 0;
+  }
+
+  .wreck-shell {
+    --wreck-gutter: 0.5rem;
+    --wreck-side-top: 3.75rem;
+    --wreck-hud-width: min(var(--wreck-column-short-width), 100% - 3.25rem);
+    --wreck-pad-room: 10.5rem;
+
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .wreck-topbar {
+    padding:
+      calc(0.5rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))
+      calc(0.5rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))
+      0
+      calc(0.5rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  }
+
+  .wreck-eyebrow {
+    margin: 0;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+  }
+
+  .wreck-title {
+    font-size: 1.15rem;
+    line-height: 1.2;
+  }
+
+  .topbar-actions {
+    gap: 0.5rem;
+  }
+
+  .speed-chip {
+    top: -0.35rem;
+  }
+
+  /* The key line is legacy's for a mouse and a keyboard: drawn at the
+     surface on a device that is not a touch device, at any size (drawSurface,
+     src/renderer.js). It stands in the dock, and is dropped on a touch
+     screen only. */
+  @media (pointer: coarse), (hover: none) {
+    .controls-hint {
+      display: none;
+    }
+  }
+
+  /* While the room above the dock is in use, by an open page, the panel, the
+     notice or an onboarding hint, the line is announced and not drawn, as
+     the onboarding hint is below: the dock stays as tall as its buttons. */
+  .wreck-shell:is(:has(.gas-info:not([hidden])), :has(.instructor-panel:not([hidden])), :has(.persistence-notice:not(:empty)), :has(> .onboarding-hint:not(:empty))) .controls-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .wreck-controls {
+    right: calc(var(--wreck-gutter) + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    bottom: calc(var(--wreck-gutter) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  .wreck-column {
+    --wreck-room-width: calc(100% - var(--wreck-pad-room));
+
+    width: 100%;
+    max-height: none;
+  }
+
+  .wreck-hud {
+    width: var(--wreck-hud-width);
+    padding: 0.5rem 0.75rem;
+    row-gap: 0.125rem;
+    column-gap: 1rem;
+  }
+
+  /* Labels without letter-spacing, as upright (#258): on a wider font than
+     Windows has (Verdana's, DejaVu Sans, what a Linux runner draws) "No-
+     decompression time" and its value stand 239 px wide in a 225 px column
+     and wrapped, a row taller, into the pad. */
+  .wreck-hud dt {
+    letter-spacing: 0;
+  }
+
+  .wreck-hud dd {
+    font-size: 0.875rem;
+    line-height: 1.25;
+  }
+
+  .wreck-hud [data-hud-metric="depth"] dd {
+    font-size: 1rem;
+  }
+
+  .wreck-hud div {
+    gap: 0.5rem;
+  }
+
+  /* The stop's value is the longest, so its row takes both columns: one line
+     where it stood in one column on two. */
+  .wreck-hud [data-hud-metric="safetyStop"] {
+    grid-column: 1 / -1;
+  }
+
+  /* So does the rule of thirds', "Outbound · 100%" being 255 px wide on the
+     wider font. It is the last row, so it takes no line that its cell left
+     empty. */
+  .wreck-hud [data-hud-metric="thirds"] {
+    grid-column: 1 / -1;
+  }
+
+  .instructor-control {
+    position: absolute;
+    top: 0;
+    left: calc(var(--wreck-hud-width) + 0.5rem);
+  }
+
+  .persistence-notice,
+  .gas-info,
+  .instructor-panel {
+    width: 100%;
+    max-width: var(--wreck-room-width);
+  }
+
+  .persistence-notice {
+    padding: 0.25rem 0.6rem;
+  }
+
+  .onboarding-hint {
+    top: calc(
+      var(--wreck-side-top) + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) +
+        var(--wreck-hud-height, 0px) + 0.5rem
+    );
+    right: auto;
+    left: calc(var(--wreck-gutter) + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    max-width: calc(100% - 2 * var(--wreck-gutter) - var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) - var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) - var(--wreck-pad-room));
+    margin: 0;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    text-align: left;
+  }
+
+  .wreck-shell:has(.instructor-panel:not([hidden])) > .onboarding-hint:not(:empty) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .wreck-shell:is(:has(.gas-info:not([hidden])), :has(.instructor-panel:not([hidden]))):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
+    display: none;
+  }
+
+  /* Under 340px of height (568x320) the HUD, the notice and a hint do not
+     stand together: a hint takes the O2, diluent and Loop cylinder rows'
+     place while it shows (#258), and where a warning or a danger row keeps
+     them it is not drawn on a rebreather, and stays announced. */
+  @media (height <= 340px) {
+    /* A rebreather under an overhead shows seven rows, the rule of thirds'
+       the last: at 568x320 they stand across the pad's top row, so the
+       padding, the gaps and the line height (whole pixels, as the hint's
+       offset is) close up to leave 8px to it, in Firefox too. */
+    .wreck-hud {
+      padding-block: 0.25rem;
+      row-gap: 0;
+    }
+
+    .wreck-hud dd {
+      line-height: 1rem;
+    }
+
+    /* NDL's row, the next longest, takes both columns here too: the HUD
+       ends one line lower on every font, and about 10 px, not 4 or less,
+       above the pad whatever the font. */
+    .wreck-hud [data-hud-metric="ndl"] {
+      grid-column: 1 / -1;
+    }
+
+    .wreck-shell:has(> .onboarding-hint:not(:empty)):not(.has-warning, :has(.wreck-hud > div[data-danger])) .wreck-hud > :is([data-hud-metric="oxygenCylinder"], [data-hud-metric="diluentCylinder"], [data-hud-metric="cylinder"][data-loop]) {
+      display: none;
+    }
+
+    .wreck-shell:is(.has-warning, :has(.wreck-hud > div[data-danger])):has(.wreck-hud > [data-hud-metric="loopPo2"]:not([hidden])) > .onboarding-hint:not(:empty) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      padding: 0;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  .gas-info {
+    padding: 0.4rem 0.6rem;
+  }
+
+  .gas-info-heading {
+    margin-bottom: 0.25rem;
+  }
+
+  .gas-info-body {
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.4rem 0.75rem;
+  }
+
+  .gas-info dl {
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.1rem 0.75rem;
+  }
+
+  .gas-info dd {
+    font-size: 0.85rem;
+  }
+
+  .gas-info-block-title {
+    margin-bottom: 0.15rem;
+  }
+
+  .gas-info-bars {
+    height: 3rem;
+  }
+
+  /* The warning's bar, as on a phone upright (above): across the topbar's
+     row, framing the buttons, which stand over it; its text flows beside
+     them and ends above the HUD. */
+  .wreck-shell {
+    --wreck-warning-buttons: calc(2 * 2.75rem + 2 * 0.5rem);
+  }
+
+  .wreck-shell:has(.gas-info-control:not([hidden])) {
+    --wreck-warning-buttons: calc(3 * 2.75rem + 3 * 0.5rem);
+  }
+
+  .wreck-warning {
+    top: calc(0.125rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: calc(0.375rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    left: calc(0.375rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    max-width: none;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    text-align: left;
+    transform: none;
+  }
+
+  .wreck-warning::before {
+    content: "";
+    float: right;
+    width: calc(var(--wreck-warning-buttons) + 0.275rem - 2px);
+    height: calc(2.75rem - 2px);
+  }
+
+  .wreck-shell.has-warning .wreck-topbar {
+    z-index: auto;
+  }
+
+  .wreck-shell.has-warning .topbar-actions > button {
+    position: relative;
+    z-index: 6;
+  }
+
+  .wreck-shell.has-warning .topbar-chips {
+    position: static;
+  }
+
+  .wreck-shell.has-warning .speed-chip {
+    z-index: 6;
+    top: calc(0.125rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: calc(
+      0.5rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) +
+        var(--wreck-warning-buttons) + 0.5rem
+    );
+    padding-block: 0;
+    line-height: 1;
   }
 }
 

@@ -268,7 +268,10 @@ for (const mode of ['rec', 'ccr']) {
         await expect(hint, `${width}x${height}`).toContainText('Sicherheitsstopp');
         await expect(hint).toHaveAttribute('role', 'status');
         const box = await hint.boundingBox();
-        const notDrawn = mode === 'ccr' && width === 320 && height === 568;
+        // Sideways on a short screen the panel and the hint share one room
+        // left of the pad (#256): the panel has it, the hint is announced.
+        const sideways = height <= 500 && width > height;
+        const notDrawn = sideways || (mode === 'ccr' && width === 320 && height === 568);
         expect(box.width * box.height > 1, `${width}x${height}: the hint drawn`).toBe(!notDrawn);
       }
     });

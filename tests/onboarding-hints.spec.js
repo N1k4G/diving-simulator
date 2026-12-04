@@ -258,7 +258,7 @@ for (const mode of ['rec', 'ccr']) {
       test.setTimeout(120_000);
       await resumeAtPausedStop(page, mode);
       await expect(toast(page)).toHaveText(SAFETY_STOP_DE);
-      for (const [width, height] of [[844, 390], [667, 375], ...PORTRAIT_SIZES, [1280, 720]]) {
+      for (const [width, height] of [[844, 390], [667, 375], [640, 360], [568, 320], ...PORTRAIT_SIZES, [1280, 720]]) {
         await resizeTo(page, width, height);
         expect(await page.evaluate(layoutProblems), `${width}x${height}`).toEqual([]);
       }
@@ -299,17 +299,15 @@ for (const mode of ['rec', 'ccr']) {
       test.setTimeout(120_000);
       await resumeAtPausedStop(page, mode);
       await expect(toast(page)).toHaveText(SAFETY_STOP_DE);
-      // Real phones: 844×390 with 47 px (iPhone 12–14), 812×375 with 44 px
-      // (iPhone X–11 Pro). On these short screens the shell is held at its
-      // 34rem minimum (#256), so a hint squeezed beside the HUD can run its
-      // last line off the bottom of the screen (on linux CI at 812×375 with
-      // 44 px, and at 844×390 with 59 px). That overflow, reported as "under
-      // nothing", is #256's; everything else, the HUD or a control over the
-      // hint in particular, must still not happen.
-      const offScreen = (problem) => problem.startsWith("the hint's line") && problem.endsWith(' under nothing');
+      // Real phones: 844×390 with 47 px (iPhone 12–14) and 59 px (the 852
+      // and 932 px Pro models), 812×375 with 44 px (iPhone X–11 Pro) and
+      // 47–50 px (12/13 mini). On a short screen held sideways the shell is the
+      // screen (#256), so the hint stands wholly in view in every case.
       const cases = [
         [844, 390, { top: 0, right: 47, bottom: 21, left: 47 }],
+        [844, 390, { top: 0, right: 59, bottom: 21, left: 59 }],
         [812, 375, { top: 0, right: 44, bottom: 21, left: 44 }],
+        [812, 375, { top: 0, right: 50, bottom: 21, left: 50 }],
         [390, 844, { top: 47, right: 0, bottom: 34, left: 0 }],
         [360, 640, { top: 0, right: 0, bottom: 24, left: 0 }],
         // A short screen held upright, where the hint stands under the HUD
@@ -324,9 +322,7 @@ for (const mode of ['rec', 'ccr']) {
         }, inset);
         await resizeTo(page, width, height);
         const problems = await page.evaluate(layoutProblems);
-        // The allowance is #256's, short landscape only.
-        const short = height <= 600 && width > height;
-        expect(short ? problems.filter((p) => !offScreen(p)) : problems, `${width}x${height} ${JSON.stringify(inset)}`).toEqual([]);
+        expect(problems, `${width}x${height} ${JSON.stringify(inset)}`).toEqual([]);
       }
     });
   });
