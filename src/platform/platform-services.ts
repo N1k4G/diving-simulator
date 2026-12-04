@@ -56,8 +56,15 @@ export type BackHandler = () => boolean;
  * The platform's back action: Android's system and gesture back (#137 A6).
  * Handlers are asked newest first, so the topmost screen or overlay answers
  * before what is under it; when none handles it, the platform does what it
- * does without the app (a native app exits). A6 decides what the app
- * registers; nothing does yet.
+ * does without the app (a native app exits). What the app registers is
+ * A6's policy (#296, docs/decisions.md): over a dive, what is open closes,
+ * the topmost first, and with nothing open the help pauses the dive; the
+ * safety text after the gate and the unavailable site's panel go back to the
+ * setup screen; the debriefing closes its help. Each screen registers as it
+ * opens and removes its handler as it goes. The gate, the setup screen, the
+ * game over and the start error register nothing, and the debriefing passes
+ * a back with no help open, so back leaves the app from them.
+ * `BackHandlerStack` (back-handlers.ts) asks the handlers in that order.
  */
 export interface BackNavigation {
   /** Registers `handler`; returns the function that removes it. */

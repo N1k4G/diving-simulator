@@ -29,6 +29,10 @@ export interface HelpOverlayOptions {
 
 export interface HelpOverlay {
   open(): void;
+  /** It is open. */
+  readonly isOpen: boolean;
+  /** Closes it as its Close button does (#296: the platform's back). */
+  close(): void;
   /** Closes it without onClose, and removes it and its key. */
   destroy(): void;
 }
@@ -178,6 +182,10 @@ export function createHelpOverlay(options: Readonly<HelpOverlayOptions>): HelpOv
 
   return {
     open: show,
+    get isOpen() {
+      return open;
+    },
+    close: () => close(true),
     destroy: () => {
       close(false);
       window.removeEventListener("keydown", openOnKey);

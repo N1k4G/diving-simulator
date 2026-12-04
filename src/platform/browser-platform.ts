@@ -75,7 +75,7 @@ export function pageLifecycle(doc: LifecycleDocument): AppLifecycle {
 /**
  * A browser has no back action of the app's own: its back button walks the
  * tab's history, which the app leaves alone, and no handler is ever asked.
- * What back does in the app is #137 A6's, on the native shell.
+ * What back does in the app is #137 A6's (#296), on the native shell.
  */
 export const BROWSER_BACK_NAVIGATION: BackNavigation = Object.freeze({
   onBack: () => () => undefined,

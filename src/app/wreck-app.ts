@@ -60,6 +60,7 @@ import { drawDiveSeed } from "./dive-seed";
 import { helpPausesDive, type HelpContext } from "./help-content";
 import { createHelpButton, createHelpOverlay } from "./help-overlay";
 import { createDrillOverlay } from "./drill-overlay";
+import { diveBackAction } from "./back-policy";
 import {
   HINT_MESSAGES,
   hintOpacity,
@@ -371,7 +372,9 @@ async function loadSavedDive(services: AppServices): Promise<SaveGame | null> {
   }
 }
 
-// Gate -> setup -> dive. The setup screen owns a keyboard listener, so its
+// Gate -> setup -> dive. The gate and the setup screen are the app's top
+// level (#296): neither registers a back handler, so the platform's back
+// leaves the app from them. The setup screen owns a keyboard listener, so its
 // disposer runs before anything else is mounted; leaving it attached would
 // let `1`-`8` keep reconfiguring a dive that had already started.
 //
@@ -485,10 +488,17 @@ function renderUnavailableSite(
   back.className = "primary-action";
   back.dataset.backToSetup = "true";
   back.textContent = translate(locale, "setup.unavailableSite.back");
-  // No dive was started, so a saved one is still on offer.
-  back.addEventListener("click", () =>
-    showSetupScreen(services, root, locale, undefined, savedDive),
-  );
+  // No dive was started, so a saved one is still on offer. The platform's
+  // back is this Back too (#296).
+  const leave = () => {
+    stopBack();
+    showSetupScreen(services, root, locale, undefined, savedDive);
+  };
+  const stopBack = services.platform.backNavigation.onBack(() => {
+    leave();
+    return true;
+  });
+  back.addEventListener("click", leave);
 
   panel.append(heading, body, back);
   root.replaceChildren(panel);
@@ -509,6 +519,16 @@ function showSafetyReview(
   back: (locale: SupportedLocale) => void,
 ): void {
   let locale = startLocale;
+  // The platform's back is the review's Back (#296): it was opened from the
+  // setup screen, and returns there.
+  const leave = () => {
+    stopBack();
+    back(locale);
+  };
+  const stopBack = services.platform.backNavigation.onBack(() => {
+    leave();
+    return true;
+  });
   const mount = (methodologyOpen: boolean): HTMLElement => {
     const screen = createSafetyGate(locale, {
       review: true,
@@ -519,7 +539,7 @@ function showSafetyReview(
         const open = screen.querySelector("details")?.open ?? false;
         mount(open).querySelector<HTMLElement>("[data-safety-locale]")?.focus();
       },
-      onAction: () => back(locale),
+      onAction: leave,
     });
     root.replaceChildren(screen);
     return screen;
@@ -858,6 +878,12 @@ async function startWreckSimulation(
     syncGasInfoPage(lastFrame);
   };
   bindPress(hud.gasInfo.toggle, "button", cycleGasInfo);
+  const closeGasInfo = () => {
+    if (lastFrame && gasInfoPage !== null) {
+      gasInfoPage = null;
+      syncGasInfoPage(lastFrame);
+    }
+  };
   // I walks the pages and Escape closes them, as src/state.js binds both.
   // Each is claimed only when it does something, like every dive key here;
   // a modified I (Ctrl+I and the like) is the browser's.
@@ -874,8 +900,7 @@ async function startWreckSimulation(
       cycleGasInfo();
     } else if (event.key === "Escape" && gasInfoPage !== null) {
       event.preventDefault();
-      gasInfoPage = null;
-      syncGasInfoPage(lastFrame);
+      closeGasInfo();
     }
   };
   window.addEventListener("keydown", handleGasInfoKey);
@@ -918,6 +943,27 @@ async function startWreckSimulation(
     hints: { dismissed: hintStore.dismissed, dismiss: () => controller.dismissHints() },
   });
   bindPress(hud.help, "button", () => help.open());
+  // The platform's back (#296, #137 A6): what is open over the dive closes,
+  // the topmost first, as its own key or button closes it; with nothing open
+  // it opens the help, which stops the dive under water. Back never leaves a
+  // dive. Removed with the dive (teardown).
+  const stopBack = platform.backNavigation.onBack(() => {
+    const gasPage = gasInfoPage !== null;
+    const action = diveBackAction({
+      help: helpOpen,
+      drill: lastFrame?.drill?.phase ?? null,
+      gasPage,
+      instructorPanel:
+        lastFrame !== null &&
+        instructorPanelShown(instructorOn, instructorAvailable(lastFrame), { help: helpOpen, gasInfo: gasPage }),
+    });
+    if (action === "close-help") help.close();
+    else if (action === "end-drill-debrief") controller.dismissDrillDebrief();
+    else if (action === "close-gas-page") closeGasInfo();
+    else if (action === "close-instructor") toggleInstructor();
+    else if (action === "pause") help.open();
+    return true;
+  });
   bindPress(hud.mute, "button", () => {
     audio.setMuted(!audio.muted);
     hud.mute.setAttribute("aria-pressed", String(audio.muted));
@@ -951,6 +997,7 @@ async function startWreckSimulation(
   // teardown destroys the sound with the dive, so a dive surfaced on low gas
   // does not go on sounding its alarm (#223 pre-review).
   const teardown = () => {
+    stopBack();
     dpad.dispose();
     stopWatchingLifecycle();
     wakeLock.release();
@@ -970,6 +1017,8 @@ async function startWreckSimulation(
     const next = setupForNextDive(setup, controller.authoritativeState);
     teardown();
     clearSave(repository);
+    // A top-level screen, as the debriefing is (#296): no back handler, so
+    // back leaves the app; the dive is over and its save cleared.
     const disposeGameOver = renderGameOverScreen(root, {
       locale,
       content: {
@@ -1016,6 +1065,7 @@ async function startWreckSimulation(
   try {
     await controller.start(hud.viewport);
   } catch (error) {
+    stopBack();
     stopWatchingLifecycle();
     wakeLock.release();
     help.destroy();
@@ -1135,6 +1185,15 @@ function endInPostDive(
     }),
     hints: hintStore,
   });
+  // The platform's back closes the help over it (#296). With none open the
+  // debriefing is a top-level screen: the dive behind it is over and its save
+  // cleared, so there is nothing to go back to, and back is the platform's,
+  // which leaves the app, as legacy's Escape does nothing here.
+  const stopBack = services.platform.backNavigation.onBack(() => {
+    if (!help.isOpen) return false;
+    help.close();
+    return true;
+  });
   const dispose = renderPostDiveScreen(root, {
     locale,
     summary: createPostDiveSummary(state, {
@@ -1142,6 +1201,7 @@ function endInPostDive(
       overheadSite: siteGameplay("wreck")?.hasOverhead ?? false,
     }),
     onDiveAgain: () => {
+      stopBack();
       help.destroy();
       dispose();
       showSetupScreen(services, root, locale, setupForNextDive(setup, state));
