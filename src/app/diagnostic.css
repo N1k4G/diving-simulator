@@ -2634,17 +2634,23 @@ summary:focus-visible {
   background: rgb(131 217 231 / 18%);
 }
 
-/* The label takes what the value and the buttons leave; when that is less
-   than its longest word (a large text size on a phone) the row wraps, the
-   label above and the value between its buttons below, at the right. The value's box never
-   shrinks below its text, so it cannot meet a button (#169). */
+/* The label takes what the controls leave; when that is less than its
+   longest word (a large text size on a phone) the row wraps and the label
+   takes a line of its own. The buttons and the value are one box
+   (.setup-stepper-control) that never wraps, so they stay on one line, at the
+   right. Its value's box never shrinks below its text, so it cannot meet a
+   button (#169). */
 .setup-stepper {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.6rem;
   margin: 0 0 1rem;
+
+  /* A row under 12 em wide, in its own text size, gives its label a line to
+     itself and lets a word longer than the line break, so nothing runs off
+     either edge. */
+  container-type: inline-size;
 }
 
 .setup-stepper-label {
@@ -2654,9 +2660,31 @@ summary:focus-visible {
   color: #b9dbe0;
 }
 
+@container (width < 12em) {
+  .setup-stepper-label {
+    flex-basis: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.setup-stepper-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+
+  /* px for the same reason as the value's width: a larger root font size
+     would spend the room the text needs on air between the controls. */
+  gap: 9.6px;
+  margin-left: auto;
+}
+
 .setup-stepper-value {
   flex: 0 0 auto;
-  min-width: 6rem;
+
+  /* px, not rem: the box is for a value of a few characters, and under a
+     larger root font size 6rem would be wider than the text needs (#169). */
+  min-width: 96px;
   color: #e9fbff;
   font-family: ui-monospace, monospace;
   font-weight: 750;
@@ -2666,8 +2694,8 @@ summary:focus-visible {
 .setup-step {
   /* flex-shrink: 0 for the same reason as .audio-control (#137 A15): a touch
      target is the one box that must not give when the row is squeezed. */
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   border: 1px solid rgb(131 217 231 / 48%);
   border-radius: 0.65rem;

@@ -13,16 +13,21 @@ const { textZoom } = require('./helpers/text-zoom.cjs');
 // scaling").
 
 const LOCALES = ['en-GB', 'de-DE'];
-const VIEWPORTS = [
-  { name: 'portrait 390x844', width: 390, height: 844 },
-  { name: 'landscape 844x390', width: 844, height: 390 },
-];
 const ZOOMS = [
+  { model: 'text', scale: 1 },
   { model: 'text', scale: 1.3 },
   { model: 'text', scale: 1.5 },
   { model: 'text', scale: 2 },
   { model: 'root', scale: 1.3 },
   { model: 'root', scale: 2 },
+];
+// The small phones, where a row has the least room, run at 100 % and at 200 %.
+const SMALL_ZOOMS = [ZOOMS[0], ZOOMS[3], ZOOMS[5]];
+const VIEWPORTS = [
+  { name: 'portrait 390x844', width: 390, height: 844, zooms: ZOOMS },
+  { name: 'landscape 844x390', width: 844, height: 390, zooms: ZOOMS },
+  { name: 'phone 360x640', width: 360, height: 640, zooms: SMALL_ZOOMS },
+  { name: 'phone 320x568', width: 320, height: 568, zooms: SMALL_ZOOMS },
 ];
 
 /**
@@ -90,6 +95,12 @@ function inspectScreen(screenSelector) {
   }
 
   for (const row of screen.querySelectorAll('[data-setup-stepper]')) {
+    // The buttons and the value stand on one line: the same centre height.
+    const parts = [...row.querySelectorAll('[data-setup-step], [data-setup-value]')];
+    const centres = parts.map((el) => el.getBoundingClientRect()).map((r) => r.top + r.height / 2);
+    if (Math.max(...centres) - Math.min(...centres) > 1) {
+      problems.push(`stepper ${row.dataset.setupStepper}: the buttons and the value are not on one line`);
+    }
     const value = row.querySelector('[data-setup-value]');
     const range = document.createRange();
     range.selectNodeContents(value);
@@ -139,8 +150,8 @@ async function check(page, problems, label, screen, primary) {
 
 for (const locale of LOCALES) {
   for (const viewport of VIEWPORTS) {
-    for (const { model, scale } of ZOOMS) {
-      test.describe(`text scaling ${locale} ${viewport.name} ${model} ${scale * 100} %`, () => {
+    for (const { model, scale } of viewport.zooms) {
+      test.describe(`text scaling ${locale} ${viewport.name} ${model} ${Math.round(scale * 100)} %`, () => {
         test.use({ locale, viewport: { width: viewport.width, height: viewport.height } });
 
         test('the safety gate and every setup state reflow', async ({ page }) => {
