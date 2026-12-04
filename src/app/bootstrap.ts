@@ -3,7 +3,7 @@ import {
   type PlannerForecast,
 } from "../planner/dive-planner";
 import { createInitialDiveState } from "../core/dive-state";
-import { createBrowserPlatformServices } from "../platform/browser-platform";
+import { createPlatformServices } from "../platform/create-platform-services";
 import "./diagnostic.css";
 import { PlannerWorkerClient } from "./planner-worker-client";
 import { renderWreckApplication } from "./wreck-app";
@@ -46,10 +46,10 @@ if (typeof document !== "undefined") {
   }
 
   // The platform's services are assembled here and nowhere else (#137 A0):
-  // a native shell assembles its own in their place.
-  void renderWreckApplication(root, createBrowserPlatformServices()).catch(
-    (error: unknown) => console.error(error),
-  );
+  // the browser's, or a native shell's under Capacitor (#294).
+  void createPlatformServices()
+    .then((platform) => renderWreckApplication(root, platform))
+    .catch((error: unknown) => console.error(error));
 
   if (import.meta.env.DEV) {
     window.plannerWorkerDiagnostic = verifyPlannerWorker();
