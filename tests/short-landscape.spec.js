@@ -237,12 +237,22 @@ const controlsShown = (page) =>
       .map((button) => button.dataset.control ?? button.getAttribute('aria-label'))
       .sort());
 
-/** Whether the open page shows all its content, and what room it has. */
-const pageFit = (page) =>
-  page.evaluate(() => {
+/**
+ * Whether the open page shows all its content, and what room it has. Each
+ * measurement is noted on the test and printed, so a CI run on Linux's
+ * DejaVu fonts gives the margins a PR quotes (docs/decisions.md, layout
+ * rule 8), not only win32's.
+ */
+const pageFit = async (page, at) => {
+  const fit = await page.evaluate(() => {
     const panel = document.querySelector('[data-gas-info]');
     return { client: panel.clientHeight, scroll: panel.scrollHeight };
   });
+  const note = `${at}: ${fit.scroll} px of content in ${fit.client} px`;
+  test.info().annotations.push({ type: 'page-fit', description: note });
+  console.log(`page-fit [${test.info().project.name}] ${note}`);
+  return fit;
+};
 
 const LOOP_ROWS = ['setpoint', 'loopPo2', 'scrubber'];
 const CYLINDER_ROWS = ['oxygenCylinder', 'diluentCylinder', 'cylinder'];
@@ -288,7 +298,7 @@ test.describe('in German on a rebreather at a paused safety stop', () => {
         if (!CYLINDER_ROWS.includes(row)) failures.push(`${at}: the page hides ${row}`);
       }
       if (JSON.stringify(await controlsShown(page)) !== JSON.stringify(upright)) failures.push(`${at}, page: a control is missing`);
-      const fit = await pageFit(page);
+      const fit = await pageFit(page, `${at}, loop page`);
       if (size.whole && fit.scroll > fit.client) failures.push(`${at}: the loop page scrolls, ${fit.client} of ${fit.scroll} px`);
       if (fit.client < 40) failures.push(`${at}: the loop page has ${fit.client} px`);
       // From 380 px of height down the page's heading is not drawn to make
@@ -339,7 +349,7 @@ test.describe('in German on a rebreather at a paused safety stop', () => {
       const withPage = await rowsShown(page);
       const hiddenByPage = rows.filter((row) => !withPage.includes(row));
       if (hiddenByPage.length > 0) failures.push(`${at}: the page hides ${hiddenByPage} under a danger row`);
-      const fit = await pageFit(page);
+      const fit = await pageFit(page, `${at}, loop page, danger row`);
       if (size.danger && fit.scroll > fit.client) failures.push(`${at}: the loop page scrolls under a danger row, ${fit.client} of ${fit.scroll} px`);
       if (fit.client < 40) failures.push(`${at}: the loop page has ${fit.client} px`);
       await press(page, 'i');
@@ -387,7 +397,7 @@ test.describe('in German on a technical dive with six cylinders', () => {
       for (let step = 1; step <= 4; step += 1) {
         await press(page, 'i');
         failures.push(...(await page.evaluate(problems)).map((p) => `${at}, page ${step}: ${p}`));
-        const fit = await pageFit(page);
+        const fit = await pageFit(page, `${at}, page ${step}`);
         if (size.whole && fit.scroll > fit.client) failures.push(`${at}: page ${step} scrolls, ${fit.client} of ${fit.scroll} px`);
         if (fit.client < 40) failures.push(`${at}: page ${step} has ${fit.client} px`);
       }
@@ -439,7 +449,7 @@ test.describe('in German on a rebreather held at a decompression stop under the 
       failures.push(...(await page.evaluate(problems)).map((p) => `${at}: ${p}`));
       await press(page, 'i');
       failures.push(...(await page.evaluate(problems)).map((p) => `${at}, page: ${p}`));
-      const fit = await pageFit(page);
+      const fit = await pageFit(page, `${at}, loop page under the overhead, danger row`);
       if (fit.client < 40) failures.push(`${at}: the loop page has ${fit.client} px`);
       await press(page, 'i');
       await press(page, 'l');
@@ -509,7 +519,7 @@ test.describe('on a desktop window under 600 px tall', () => {
       expect(await found()).toEqual([]);
       await press(page, 'i');
       expect(await found()).toEqual([]);
-      const fit = await pageFit(page);
+      const fit = await pageFit(page, `${width}x${height} fine pointer, loop page`);
       expect(fit.client).toBeGreaterThanOrEqual(40);
     });
   }
