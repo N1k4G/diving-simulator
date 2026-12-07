@@ -98,7 +98,10 @@ const sceneContext = (page) =>
  * read as the page opens (#305), loaded twice in a row on the same page, the
  * second time too (#341). A page that misses is closed, which lets its
  * contexts go, the miss is noted on the test, and the dive is resumed in a
- * new page, up to three; a third miss fails with its cause named.
+ * new page, up to three; a third miss fails with its cause named. The misses
+ * of #341 held for a whole Firefox session, not a page, and stopped with the
+ * Firefox project's webgl.force-enabled (playwright.config.js); this check is
+ * what tells if they come back.
  */
 async function resumeOnWebGl(browserContext, saved, narcosisIndex, testInfo) {
   let drawsWith = 'none';
@@ -159,11 +162,6 @@ const FRAME_TIME_VIEWS = [
 for (const view of FRAME_TIME_VIEWS) {
   test.describe(view.name, () => {
     test.use({ viewport: view.viewport, deviceScaleFactor: view.deviceScaleFactor });
-    // Firefox on the CI runner draws with Mesa's llvmpipe, and there Pixi got
-    // a 2D canvas instead of WebGL for the first of these tests on three
-    // fresh pages in a row (#341), so its frame times would not be WebGL's.
-    // Chromium and WebKit measure them (playwright.config.js, #302).
-    test.fixme(({ browserName }) => browserName === 'firefox', 'Pixi gets no WebGL context in Firefox on the CI runner (#341)');
 
     test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context }, testInfo) => {
       // Two pages and 330 frames each, every one finished on SwiftShader's CPU
