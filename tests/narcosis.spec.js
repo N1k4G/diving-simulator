@@ -1,7 +1,5 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
 const { acceptSafetyGate, openWithClearedStorage, resumeSavedDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
-// TEMPORARY (#341 diagnostics, removed before merge).
-const { PROBE_WEBGL } = require('./helpers/webgl-probe.cjs');
 
 // Narcosis on the view (#220): the tunnel vision above index 0.15 and the
 // wobble above 0.25, neither below, the wobble not under
@@ -100,7 +98,10 @@ const sceneContext = (page) =>
  * read as the page opens (#305), loaded twice in a row on the same page, the
  * second time too (#341). A page that misses is closed, which lets its
  * contexts go, the miss is noted on the test, and the dive is resumed in a
- * new page, up to three; a third miss fails with its cause named.
+ * new page, up to three; a third miss fails with its cause named. The misses
+ * of #341 held for a whole Firefox session, not a page, and stopped with the
+ * Firefox project's webgl.force-enabled (playwright.config.js); this check is
+ * what tells if they come back.
  */
 async function resumeOnWebGl(browserContext, saved, narcosisIndex, testInfo) {
   let drawsWith = 'none';
@@ -109,10 +110,7 @@ async function resumeOnWebGl(browserContext, saved, narcosisIndex, testInfo) {
     await resumeAt(page, saved, narcosisIndex);
     drawsWith = await sceneContext(page);
     if (drawsWith === 'webgl') return page;
-    // TEMPORARY (#341 diagnostics): why this page has no WebGL.
-    const probe = await page.evaluate(PROBE_WEBGL);
-    console.log(`[i341] miss at index ${narcosisIndex}, page ${attempt}: ${drawsWith}, probe ${JSON.stringify(probe)}`);
-    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}, page ${attempt}: ${drawsWith}, probe ${JSON.stringify(probe)}` });
+    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}, page ${attempt}: ${drawsWith}` });
     await page.close();
   }
   expect(drawsWith, `the scene at index ${narcosisIndex} draws with WebGL (#333, #341)`).toBe('webgl');
@@ -164,6 +162,7 @@ const FRAME_TIME_VIEWS = [
 for (const view of FRAME_TIME_VIEWS) {
   test.describe(view.name, () => {
     test.use({ viewport: view.viewport, deviceScaleFactor: view.deviceScaleFactor });
+
     test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context }, testInfo) => {
       // Two pages and 330 frames each, every one finished on SwiftShader's CPU
       // rasteriser. Under the full suite's load its long frames dominate:
@@ -234,78 +233,3 @@ for (const view of FRAME_TIME_VIEWS) {
     });
   });
 }
-
-// TEMPORARY (#341 diagnostics, removed before merge). Fresh Firefox browsers,
-// each probing a blank page and starting a dive, and saying what Pixi drew
-// with. "slow gfxtest" launches a hardlinked copy of the Firefox install whose
-// GL probe helper (gfxtest in this build, glxtest in older ones) answers after
-// 6 s, past GfxInfo's 4 s GFX_TEST_TIMEOUT (widget/gtk/GfxInfo.cpp): the
-// parent then sets mGlxTestError and blocks FEATURE_WEBGL_OPENGL and
-// FEATURE_WEBGL2, as a probe that runs slow on a cold runner would. "force"
-// adds webgl.force-enabled, which passes those gates
-// (dom/canvas/WebGLContext.cpp, CreateAndInitGL). Logs only.
-test('i341 diagnostic: a slow gfxtest and webgl.force-enabled in Firefox', async ({ playwright, browserName }, testInfo) => {
-  test.skip(browserName !== 'firefox', 'Firefox only');
-  test.setTimeout(300000);
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const { execFileSync } = require('node:child_process');
-
-  const install = path.dirname(playwright.firefox.executablePath());
-  const tools = fs.readdirSync(install).filter((file) => /test$/.test(file));
-  console.log(`[i341] firefox install ${install}, test tools: ${JSON.stringify(tools)}`);
-
-  // A copy of the install, hardlinked, its GL probe helper a wrapper that
-  // waits 6 s and then runs the real one.
-  const helper = ['gfxtest', 'glxtest'].find((name) => tools.includes(name));
-  let slowExecutable = null;
-  if (process.platform === 'linux' && helper) {
-    const copy = testInfo.outputPath('firefox-slow-gfxtest');
-    fs.mkdirSync(path.dirname(copy), { recursive: true });
-    try {
-      execFileSync('cp', ['-al', install, copy]);
-    } catch {
-      execFileSync('cp', ['-a', install, copy]);
-    }
-    const real = path.join(copy, `${helper}.real`);
-    fs.renameSync(path.join(copy, helper), real);
-    fs.writeFileSync(path.join(copy, helper), `#!/bin/sh\nsleep 6\nexec "${real}" "$@"\n`, { mode: 0o755 });
-    slowExecutable = path.join(copy, path.basename(playwright.firefox.executablePath()));
-  }
-  console.log(`[i341] slow ${helper ?? 'helper'}: ${slowExecutable ?? 'not set up'}`);
-
-  const force = { 'webgl.force-enabled': true };
-  const variants = [
-    { name: 'plain', options: {} },
-    { name: 'force', options: { firefoxUserPrefs: force } },
-  ];
-  if (slowExecutable) {
-    variants.push(
-      { name: `slow ${helper}`, options: { executablePath: slowExecutable } },
-      { name: `slow ${helper} + force`, options: { executablePath: slowExecutable, firefoxUserPrefs: force } },
-    );
-  }
-  for (const { name, options } of variants) {
-    const startedAt = Date.now();
-    const browser = await playwright.firefox.launch({ headless: true, ...options });
-    const launchMs = Date.now() - startedAt;
-    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
-    const page = await context.newPage();
-    const probe = await page.evaluate(PROBE_WEBGL);
-    let scene = 'not started';
-    try {
-      await openWithClearedStorage(page);
-      await acceptSafetyGate(page);
-      await page.locator('[data-start-dive]').click();
-      await page.locator('[data-renderer=pixi] canvas').waitFor({ timeout: 30000 });
-      scene = await sceneContext(page);
-    } catch (error) {
-      scene = `error: ${String(error).split('\n')[0]}`;
-    }
-    const line = `variant ${name} (launch ${launchMs} ms): scene ${scene}, probe ${JSON.stringify(probe)}`;
-    console.log(`[i341] ${line}`);
-    testInfo.annotations.push({ type: 'i341-variant', description: line });
-    await browser.close();
-  }
-});
-
