@@ -80,6 +80,8 @@ for (const viewport of VIEWPORTS) {
       await startDive(page);
       await setInsets(page);
       await expectInside(page, '.wreck-topbar > *', viewport, 'the topbar');
+      // The actions' box is dropped on a phone upright (#358): its buttons and the chips are measured themselves.
+      await expectInside(page, '.topbar-actions button, .status-chip', viewport, 'the topbar buttons and the status chip');
       await expectInside(page, '.wreck-hud', viewport, 'the HUD');
       await expectInside(page, '.wreck-dock', viewport, 'the dock');
       await expectInside(page, '.wreck-controls button', viewport, 'the D-pad');

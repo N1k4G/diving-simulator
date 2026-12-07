@@ -1075,6 +1075,128 @@ summary:focus-visible {
   box-shadow: 0 0 0 4px #0d0900;
 }
 
+/* On a phone in portrait the status chip stood in the buttons' row and took
+   the width the site's name needed: at 390 px it left the eyebrow and the
+   title 89 px of 140 and cut both with an ellipsis, at 320 px with I, Help
+   and mute 20 px, so neither could be read (#358). The chip is the
+   simulation-only status (USE-BOUNDARY-001) and stays drawn, so it moves
+   under the name, in one line, and the name has the column's whole width
+   beside the buttons. The topbar is a grid for this: the actions' box is
+   dropped so its buttons and the chips take their own cells, the chips keep
+   their box as the fast-forward badge's frame (#259), and the buttons stay
+   where they stood, spanning the name's rows. The name and the chip stand
+   in the band above the HUD panel (80 px), and nothing is cut: an eyebrow
+   or title too long for the column wraps instead of ending in an ellipsis. */
+@media (width <= 720px) and (orientation: portrait) {
+  .wreck-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 0.5rem;
+    row-gap: 0.125rem;
+    align-items: start;
+  }
+
+  .wreck-topbar .wreck-identity {
+    grid-column: 1;
+    grid-row: 1;
+    margin: -0.5rem 0 0;
+    overflow: visible;
+  }
+
+  .wreck-topbar .wreck-identity > * {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .wreck-topbar .wreck-eyebrow {
+    margin: 0;
+    letter-spacing: 0.05em;
+    line-height: 1.1;
+  }
+
+  .wreck-topbar .wreck-title {
+    line-height: 1.1;
+  }
+
+  .topbar-actions {
+    display: contents;
+  }
+
+  .topbar-actions > button {
+    grid-row: 1 / span 2;
+  }
+
+  /* The chips wrap by their content: the column is the most they may take,
+     and a badge that does not fit beside the chip with the column's 8 px
+     to the first button stands under it. */
+  .topbar-chips {
+    flex-wrap: wrap;
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    gap: 0.125rem 0.5rem;
+    max-width: 100%;
+  }
+
+  .status-chip {
+    padding-block: 0.1rem;
+  }
+}
+
+/* The fast-forward badge (#259) hung on the status chip's top edge, over
+   whatever stood above the chip: the title, now. So under the name it stands
+   in the chips' row, beside the chip where the column has the room for both
+   (about 200 px on win32's fonts, 221 on the Linux runner's), and under it
+   where it has not. While a warning shows it keeps its place on the bar (below), under
+   the banner's own rule. */
+@media (width <= 720px) and (orientation: portrait) {
+  .wreck-shell:not(.has-warning) .speed-chip {
+    position: static;
+    order: 2;
+    padding-block: 0.1rem;
+  }
+}
+
+/* Up to 440 px, with I, Help and mute, the column may be too narrow for the
+   chip and the badge side by side on the widest fonts (216 px at 412), and a
+   badge that stands under the chip needs the band the eyebrow takes: the
+   eyebrow, a label and no status, is visually hidden and still announced
+   while the badge shows, so the band above the HUD panel holds the title,
+   the chip and the badge. */
+@media (width <= 440px) and (orientation: portrait) {
+  .wreck-shell:not(.has-warning):has(.speed-chip:not([hidden])) .wreck-topbar .wreck-eyebrow {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* At 360 px and under, I, Help and mute leave the name 124 px with the
+   gutter at 20: the gutter is 8 and the title one size down (#358). */
+@media (width <= 360px) and (orientation: portrait) {
+  .wreck-topbar {
+    padding-left: calc(0.5rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  }
+
+  .wreck-topbar .wreck-title {
+    font-size: 1rem;
+  }
+
+  /* The column is 136 px and the chip's words 117 px on win32's fonts and
+     about 125 on the Linux runner's: a narrower padding and a size down keep
+     it 8 px from the first button on both. */
+  .status-chip {
+    padding-inline: 0.3rem;
+    font-size: 0.68rem;
+  }
+}
+
 /* On a phone in portrait the centred banner stood over the topbar's buttons
    (#287) and hid the gas pages' I, and a long warning Help and mute, the
    alarm's off switch. Left of the buttons there is no room for a long

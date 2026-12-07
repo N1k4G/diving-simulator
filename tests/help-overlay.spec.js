@@ -233,8 +233,12 @@ for (const locale of ['en-GB', 'de-DE']) {
           await page.keyboard.press('h');
           await expect(overlay(page)).toBeVisible();
           expect(await expectTouchTargets(page, '.topbar-actions'), `${at}, fast-forward`).toBe(buttons);
-          const actions = await page.locator('.topbar-actions').boundingBox();
-          expect(actions.x + actions.width, `${at}, fast-forward`).toBeLessThanOrEqual(width);
+          // The chip and the buttons end on screen. On a phone upright the actions' box is
+          // dropped for the grid of #358, so the row's edge is the chip's and the last button's.
+          for (const edge of await page.locator('.topbar-actions button, .status-chip').evaluateAll((els) => els
+            .filter((el) => el.getClientRects().length > 0).map((el) => el.getBoundingClientRect().right))) {
+            expect(edge, `${at}, fast-forward`).toBeLessThanOrEqual(width);
+          }
           const problems = await chipProblems(page);
           expect(problems, `${at}, fast-forward:\n${problems.join('\n')}`).toEqual([]);
           // And no button moved for it.
