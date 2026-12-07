@@ -1129,22 +1129,28 @@ summary:focus-visible {
     grid-row: 1 / span 2;
   }
 
+  /* The chips wrap by their content: the column is the most they may take,
+     and a badge that does not fit beside the chip with the column's 8 px
+     to the first button stands under it. */
   .topbar-chips {
+    flex-wrap: wrap;
     grid-column: 1;
     grid-row: 2;
     justify-self: start;
+    gap: 0.125rem 0.5rem;
+    max-width: 100%;
   }
 
   .status-chip {
     padding-block: 0.1rem;
-    white-space: nowrap;
   }
 }
 
 /* The fast-forward badge (#259) hung on the status chip's top edge, over
    whatever stood above the chip: the title, now. So under the name it stands
-   in the chips' row, beside the chip, where the column has the 202 px for
-   both. While a warning shows it keeps its place on the bar (below), under
+   in the chips' row, beside the chip where the column has the room for both
+   (about 200 px on win32's fonts, 221 on the Linux runner's), and under it
+   where it has not. While a warning shows it keeps its place on the bar (below), under
    the banner's own rule. */
 @media (width <= 720px) and (orientation: portrait) {
   .wreck-shell:not(.has-warning) .speed-chip {
@@ -1154,18 +1160,13 @@ summary:focus-visible {
   }
 }
 
-/* At 410 px and under there is room for the chip or for the badge beside
-   it, not both: the badge stands under the chip, and the eyebrow, which is
-   a label and no status, is visually hidden and still announced while it
-   shows, so the band above the HUD panel holds the title, the chip and the
-   badge. */
-@media (width <= 410px) and (orientation: portrait) {
-  .wreck-shell:not(.has-warning):has(.speed-chip:not([hidden])) .topbar-chips {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.125rem;
-  }
-
+/* Up to 440 px, with I, Help and mute, the column may be too narrow for the
+   chip and the badge side by side on the widest fonts (216 px at 412), and a
+   badge that stands under the chip needs the band the eyebrow takes: the
+   eyebrow, a label and no status, is visually hidden and still announced
+   while the badge shows, so the band above the HUD panel holds the title,
+   the chip and the badge. */
+@media (width <= 440px) and (orientation: portrait) {
   .wreck-shell:not(.has-warning):has(.speed-chip:not([hidden])) .wreck-topbar .wreck-eyebrow {
     position: absolute;
     width: 1px;
@@ -1187,11 +1188,12 @@ summary:focus-visible {
     font-size: 1rem;
   }
 
-  /* The chip is 143 px wide here (up to 153 in WebKit) and the column 136:
-     a narrower padding and a size down keep it 8 px from the first button. */
+  /* The column is 136 px and the chip's words 117 px on win32's fonts and
+     about 125 on the Linux runner's: a narrower padding and a size down keep
+     it 8 px from the first button on both. */
   .status-chip {
-    padding-inline: 0.45rem;
-    font-size: 0.7rem;
+    padding-inline: 0.3rem;
+    font-size: 0.68rem;
   }
 }
 

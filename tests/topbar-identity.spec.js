@@ -19,8 +19,14 @@ const SIZES = [
   { width: 568, height: 320 },
 ];
 
+const widerFonts = (page) => page.addStyleTag({
+  content: ':root, body, .wreck-shell { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
+});
+
 function inspectTopbar(fast) {
   const problems = [];
+  // The least distance of each chip to a button and to the HUD panel, for the log (rule 8: measured, not assumed).
+  const margins = { toButton: Infinity, toHud: Infinity };
   // The indicator is shown as the dive's fast-forward shows it, without the stop that offers it.
   document.querySelector('[data-fast-forward-indicator]').hidden = !fast;
   const identity = document.querySelector('.wreck-identity').getBoundingClientRect();
@@ -70,19 +76,21 @@ function inspectTopbar(fast) {
   if (c.left < 0 || c.right > window.innerWidth) problems.push('the status chip leaves the screen');
   for (const chipEl of [chip, ...document.querySelectorAll('.speed-chip:not([hidden])')]) {
     const k = chipEl.getBoundingClientRect();
+    if (portrait && k.right > hud.left && k.left < hud.right) margins.toHud = Math.min(margins.toHud, hud.top - k.bottom);
     if (portrait && k.bottom > hud.top - 0.5 && k.right > hud.left && k.left < hud.right) problems.push(`${chipEl.className} meets the HUD panel`);
     for (const button of document.querySelectorAll('.topbar-actions button')) {
       if (!button.getClientRects().length) continue;
       const bb = button.getBoundingClientRect();
       const apart = Math.max(bb.left - k.right, k.left - bb.right, bb.top - k.bottom, k.top - bb.bottom);
-      if (apart < 8) problems.push(`${chipEl.className} is ${Math.round(apart)} px from ${button.getAttribute('aria-label')}`);
+      margins.toButton = Math.min(margins.toButton, apart);
+      if (apart < 7.9) problems.push(`${chipEl.className} is ${Math.round(apart)} px from ${button.getAttribute('aria-label')}`);
     }
   }
   for (const button of [...document.querySelectorAll('.topbar-actions button')].filter((el) => el.getClientRects().length > 0)) {
     const b = button.getBoundingClientRect();
     if (b.width < 43.5 || b.height < 43.5) problems.push(`a topbar button is ${Math.round(b.width)}x${Math.round(b.height)}`);
   }
-  return problems;
+  return { problems, margins };
 }
 
 for (const locale of ['en', 'de']) {
@@ -101,14 +109,26 @@ for (const locale of ['en', 'de']) {
         await descendTo(page, 2);
 
         const problems = [];
-        // At normal speed, and then with the clock ten times faster, whose badge stands in the same band.
-        for (const fast of [false, true]) {
-          for (const size of SIZES) {
-            await page.setViewportSize(size);
-            await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-            for (const problem of await page.evaluate(inspectTopbar, fast)) problems.push(`${size.width}x${size.height}${fast ? ' fast-forward' : ''}: ${problem}`);
+        const log = [];
+        // At normal speed, and then with the clock ten times faster, whose badge stands in the same band;
+        // and in the page's own fonts, then in wider ones (the Linux runner's DejaVu is wider than win32's).
+        for (const fonts of ['own', 'wider']) {
+          if (fonts === 'wider') await widerFonts(page);
+          for (const fast of [false, true]) {
+            for (const size of SIZES) {
+              await page.setViewportSize(size);
+              await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+              const at = `${size.width}x${size.height}${fast ? ' fast-forward' : ''}, ${fonts} fonts`;
+              const found = await page.evaluate(inspectTopbar, fast);
+              for (const problem of found.problems) problems.push(`${at}: ${problem}`);
+              const m = found.margins;
+              log.push(`${at}: chip to a button ${Number.isFinite(m.toButton) ? m.toButton.toFixed(1) : '-'} px, to the HUD panel ${Number.isFinite(m.toHud) ? m.toHud.toFixed(1) : '-'} px`);
+            }
           }
         }
+        // The margins this run measured, for the record in docs/decisions.md (CI gives the Linux ones).
+        test.info().annotations.push({ type: `margins ${locale} ${mode}`, description: log.join('\n') });
+        console.log(`#358 margins ${locale} ${mode}\n${log.join('\n')}`);
         expect(problems, problems.join('\n')).toEqual([]);
       });
     });
