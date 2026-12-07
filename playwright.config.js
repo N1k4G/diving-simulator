@@ -28,6 +28,18 @@ const WORKERS = Math.max(1, Math.min(4, Math.ceil(os.cpus().length / 4)));
 // marked test.fixme for that engine only, with its issue number.
 const CHROMIUM_ONLY = /@chromium-only/;
 
+// #341: on Linux, Firefox learns the GL driver from a helper process
+// (gfxtest) and waits 4 s for it (GFX_TEST_TIMEOUT, widget/gtk/GfxInfo.cpp).
+// On the CI runner's first, cold launch the helper can be late. Firefox then
+// blocks native GL and WebGL 2 for the whole session, and every page's
+// getContext('webgl') returns null ("WebglAllowWindowsNativeGl:false …
+// Exhausted GL driver options"), so Pixi silently draws with its canvas
+// renderer. webgl.force-enabled passes those two gates
+// (WebGLContext::CreateAndInitGL) and the context comes from Mesa's llvmpipe
+// as in any other session. Where the probe answered in time it changes
+// nothing.
+const FIREFOX_USER_PREFS = { 'webgl.force-enabled': true };
+
 module.exports = defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.js',
@@ -41,7 +53,11 @@ module.exports = defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    { name: 'firefox', use: { browserName: 'firefox' }, grepInvert: CHROMIUM_ONLY },
+    {
+      name: 'firefox',
+      use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: FIREFOX_USER_PREFS } },
+      grepInvert: CHROMIUM_ONLY,
+    },
     { name: 'webkit', use: { browserName: 'webkit' }, grepInvert: CHROMIUM_ONLY },
   ],
 });

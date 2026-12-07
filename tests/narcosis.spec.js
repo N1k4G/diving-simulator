@@ -237,13 +237,14 @@ for (const view of FRAME_TIME_VIEWS) {
 
 // TEMPORARY (#341 diagnostics, removed before merge). Fresh Firefox browsers,
 // each probing a blank page and starting a dive, and saying what Pixi drew
-// with. "slow glxtest" launches a hardlinked copy of the Firefox install whose
-// glxtest answers after 6 s, past GfxInfo's 4 s GFX_TEST_TIMEOUT
-// (widget/gtk/GfxInfo.cpp): the parent then sets mGlxTestError and blocks
-// FEATURE_WEBGL_OPENGL and FEATURE_WEBGL2, as a probe that runs slow on a
-// cold runner would. "force" adds webgl.force-enabled, which passes those
-// gates (dom/canvas/WebGLContext.cpp, CreateAndInitGL). Logs only.
-test('i341 diagnostic: a slow glxtest and webgl.force-enabled in Firefox', async ({ playwright, browserName }, testInfo) => {
+// with. "slow gfxtest" launches a hardlinked copy of the Firefox install whose
+// GL probe helper (gfxtest in this build, glxtest in older ones) answers after
+// 6 s, past GfxInfo's 4 s GFX_TEST_TIMEOUT (widget/gtk/GfxInfo.cpp): the
+// parent then sets mGlxTestError and blocks FEATURE_WEBGL_OPENGL and
+// FEATURE_WEBGL2, as a probe that runs slow on a cold runner would. "force"
+// adds webgl.force-enabled, which passes those gates
+// (dom/canvas/WebGLContext.cpp, CreateAndInitGL). Logs only.
+test('i341 diagnostic: a slow gfxtest and webgl.force-enabled in Firefox', async ({ playwright, browserName }, testInfo) => {
   test.skip(browserName !== 'firefox', 'Firefox only');
   test.setTimeout(300000);
   const fs = require('node:fs');
@@ -254,20 +255,24 @@ test('i341 diagnostic: a slow glxtest and webgl.force-enabled in Firefox', async
   const tools = fs.readdirSync(install).filter((file) => /test$/.test(file));
   console.log(`[i341] firefox install ${install}, test tools: ${JSON.stringify(tools)}`);
 
-  // A copy of the install, hardlinked, its glxtest a wrapper that waits 6 s.
+  // A copy of the install, hardlinked, its GL probe helper a wrapper that
+  // waits 6 s and then runs the real one.
+  const helper = ['gfxtest', 'glxtest'].find((name) => tools.includes(name));
   let slowExecutable = null;
-  if (process.platform === 'linux' && tools.includes('glxtest')) {
-    const copy = testInfo.outputPath('firefox-slow-glxtest');
+  if (process.platform === 'linux' && helper) {
+    const copy = testInfo.outputPath('firefox-slow-gfxtest');
     fs.mkdirSync(path.dirname(copy), { recursive: true });
     try {
       execFileSync('cp', ['-al', install, copy]);
     } catch {
       execFileSync('cp', ['-a', install, copy]);
     }
-    fs.renameSync(path.join(copy, 'glxtest'), path.join(copy, 'glxtest.real'));
-    fs.writeFileSync(path.join(copy, 'glxtest'), `#!/bin/sh\nsleep 6\nexec "${path.join(copy, 'glxtest.real')}" "$@"\n`, { mode: 0o755 });
+    const real = path.join(copy, `${helper}.real`);
+    fs.renameSync(path.join(copy, helper), real);
+    fs.writeFileSync(path.join(copy, helper), `#!/bin/sh\nsleep 6\nexec "${real}" "$@"\n`, { mode: 0o755 });
     slowExecutable = path.join(copy, path.basename(playwright.firefox.executablePath()));
   }
+  console.log(`[i341] slow ${helper ?? 'helper'}: ${slowExecutable ?? 'not set up'}`);
 
   const force = { 'webgl.force-enabled': true };
   const variants = [
@@ -276,8 +281,8 @@ test('i341 diagnostic: a slow glxtest and webgl.force-enabled in Firefox', async
   ];
   if (slowExecutable) {
     variants.push(
-      { name: 'slow glxtest', options: { executablePath: slowExecutable } },
-      { name: 'slow glxtest + force', options: { executablePath: slowExecutable, firefoxUserPrefs: force } },
+      { name: `slow ${helper}`, options: { executablePath: slowExecutable } },
+      { name: `slow ${helper} + force`, options: { executablePath: slowExecutable, firefoxUserPrefs: force } },
     );
   }
   for (const { name, options } of variants) {
