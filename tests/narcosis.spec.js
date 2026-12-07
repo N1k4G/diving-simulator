@@ -1,5 +1,7 @@
 const { expect, test } = require('./helpers/pinned-seed.cjs');
 const { acceptSafetyGate, openWithClearedStorage, resumeSavedDiveAndWaitForCanvas } = require('./helpers/start-dive.cjs');
+// TEMPORARY (#341 diagnostics, removed before merge).
+const { PROBE_WEBGL } = require('./helpers/webgl-probe.cjs');
 
 // Narcosis on the view (#220): the tunnel vision above index 0.15 and the
 // wobble above 0.25, neither below, the wobble not under
@@ -107,7 +109,10 @@ async function resumeOnWebGl(browserContext, saved, narcosisIndex, testInfo) {
     await resumeAt(page, saved, narcosisIndex);
     drawsWith = await sceneContext(page);
     if (drawsWith === 'webgl') return page;
-    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}, page ${attempt}: ${drawsWith}` });
+    // TEMPORARY (#341 diagnostics): why this page has no WebGL.
+    const probe = await page.evaluate(PROBE_WEBGL);
+    console.log(`[i341] miss at index ${narcosisIndex}, page ${attempt}: ${drawsWith}, probe ${JSON.stringify(probe)}`);
+    testInfo.annotations.push({ type: 'narcosis-no-webgl', description: `index ${narcosisIndex}, page ${attempt}: ${drawsWith}, probe ${JSON.stringify(probe)}` });
     await page.close();
   }
   expect(drawsWith, `the scene at index ${narcosisIndex} draws with WebGL (#333, #341)`).toBe('webgl');
@@ -159,12 +164,6 @@ const FRAME_TIME_VIEWS = [
 for (const view of FRAME_TIME_VIEWS) {
   test.describe(view.name, () => {
     test.use({ viewport: view.viewport, deviceScaleFactor: view.deviceScaleFactor });
-    // Firefox on the CI runner draws with Mesa's llvmpipe, and there Pixi got
-    // a 2D canvas instead of WebGL for the first of these tests on three
-    // fresh pages in a row (#341), so its frame times would not be WebGL's.
-    // Chromium and WebKit measure them (playwright.config.js, #302).
-    test.fixme(({ browserName }) => browserName === 'firefox', 'Pixi gets no WebGL context in Firefox on the CI runner (#341)');
-
     test('a frame with every narcosis effect on takes no longer than one without', async ({ page, context }, testInfo) => {
       // Two pages and 330 frames each, every one finished on SwiftShader's CPU
       // rasteriser. Under the full suite's load its long frames dominate:
@@ -235,3 +234,73 @@ for (const view of FRAME_TIME_VIEWS) {
     });
   });
 }
+
+// TEMPORARY (#341 diagnostics, removed before merge). Fresh Firefox browsers,
+// each probing a blank page and starting a dive, and saying what Pixi drew
+// with. "slow glxtest" launches a hardlinked copy of the Firefox install whose
+// glxtest answers after 6 s, past GfxInfo's 4 s GFX_TEST_TIMEOUT
+// (widget/gtk/GfxInfo.cpp): the parent then sets mGlxTestError and blocks
+// FEATURE_WEBGL_OPENGL and FEATURE_WEBGL2, as a probe that runs slow on a
+// cold runner would. "force" adds webgl.force-enabled, which passes those
+// gates (dom/canvas/WebGLContext.cpp, CreateAndInitGL). Logs only.
+test('i341 diagnostic: a slow glxtest and webgl.force-enabled in Firefox', async ({ playwright, browserName }, testInfo) => {
+  test.skip(browserName !== 'firefox', 'Firefox only');
+  test.setTimeout(300000);
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+
+  const install = path.dirname(playwright.firefox.executablePath());
+  const tools = fs.readdirSync(install).filter((file) => /test$/.test(file));
+  console.log(`[i341] firefox install ${install}, test tools: ${JSON.stringify(tools)}`);
+
+  // A copy of the install, hardlinked, its glxtest a wrapper that waits 6 s.
+  let slowExecutable = null;
+  if (process.platform === 'linux' && tools.includes('glxtest')) {
+    const copy = testInfo.outputPath('firefox-slow-glxtest');
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    try {
+      execFileSync('cp', ['-al', install, copy]);
+    } catch {
+      execFileSync('cp', ['-a', install, copy]);
+    }
+    fs.renameSync(path.join(copy, 'glxtest'), path.join(copy, 'glxtest.real'));
+    fs.writeFileSync(path.join(copy, 'glxtest'), `#!/bin/sh\nsleep 6\nexec "${path.join(copy, 'glxtest.real')}" "$@"\n`, { mode: 0o755 });
+    slowExecutable = path.join(copy, path.basename(playwright.firefox.executablePath()));
+  }
+
+  const force = { 'webgl.force-enabled': true };
+  const variants = [
+    { name: 'plain', options: {} },
+    { name: 'force', options: { firefoxUserPrefs: force } },
+  ];
+  if (slowExecutable) {
+    variants.push(
+      { name: 'slow glxtest', options: { executablePath: slowExecutable } },
+      { name: 'slow glxtest + force', options: { executablePath: slowExecutable, firefoxUserPrefs: force } },
+    );
+  }
+  for (const { name, options } of variants) {
+    const startedAt = Date.now();
+    const browser = await playwright.firefox.launch({ headless: true, ...options });
+    const launchMs = Date.now() - startedAt;
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    const page = await context.newPage();
+    const probe = await page.evaluate(PROBE_WEBGL);
+    let scene = 'not started';
+    try {
+      await openWithClearedStorage(page);
+      await acceptSafetyGate(page);
+      await page.locator('[data-start-dive]').click();
+      await page.locator('[data-renderer=pixi] canvas').waitFor({ timeout: 30000 });
+      scene = await sceneContext(page);
+    } catch (error) {
+      scene = `error: ${String(error).split('\n')[0]}`;
+    }
+    const line = `variant ${name} (launch ${launchMs} ms): scene ${scene}, probe ${JSON.stringify(probe)}`;
+    console.log(`[i341] ${line}`);
+    testInfo.annotations.push({ type: 'i341-variant', description: line });
+    await browser.close();
+  }
+});
+

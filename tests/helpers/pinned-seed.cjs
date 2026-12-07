@@ -25,7 +25,25 @@ function pinDiveSeed(seed) {
   };
 }
 
+const { PROBE_WEBGL } = require('./webgl-probe.cjs');
+
 const test = base.test.extend({
+  // TEMPORARY (#341 diagnostics, removed before merge): one WebGL probe per
+  // Firefox browser this worker launches, before its first test, so every
+  // shard says whether its browser session has WebGL and, if not, why.
+  i341SessionProbe: [
+    async ({ browser, browserName }, use, workerInfo) => {
+      if (browserName === 'firefox') {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        const result = await page.evaluate(PROBE_WEBGL);
+        console.log(`[i341] firefox session probe, worker ${workerInfo.workerIndex} (parallel ${workerInfo.parallelIndex}), ${new Date().toISOString()}: ${JSON.stringify(result)}`);
+        await context.close();
+      }
+      await use();
+    },
+    { scope: 'worker', auto: true },
+  ],
   diveSeed: [PINNED_DIVE_SEED, { option: true }],
   page: async ({ page, diveSeed }, use) => {
     await page.addInitScript(pinDiveSeed, diveSeed);
