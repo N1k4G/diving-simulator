@@ -34,9 +34,10 @@ const CHROMIUM_ONLY = /@chromium-only/;
 // (FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS)", webgl2 with "AllowWebgl2:false",
 // and Pixi silently drew with its canvas renderer; a later session had WebGL.
 // Those two gates are set for the whole session from the parent's blocklist.
-// The likely trigger, read from Firefox's source and not reproduced, is its
+// What sets them is open. One candidate, read from Firefox's source, is its
 // Linux GL probe helper (gfxtest) answering after the 4 s GFX_TEST_TIMEOUT on
-// a cold launch (widget/gtk/GfxInfo.cpp), which blocks both features.
+// a cold launch (widget/gtk/GfxInfo.cpp); but a CI launch with gfxtest held
+// back past that timeout (run 47819289047) still had WebGL without the pref.
 // webgl.force-enabled skips both gates (dom/canvas/WebGLContext.cpp,
 // CreateAndInitGL), so the context comes from Mesa's llvmpipe; where the gates
 // were open it changes nothing. If the narcosis frame-time test's WebGL check
