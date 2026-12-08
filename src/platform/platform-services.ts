@@ -11,7 +11,7 @@ export type { PersistentStore };
  * `window.localStorage`, `navigator.wakeLock` or `document.visibilityState`,
  * and nothing below it asks which platform it runs on. The browser's
  * implementations are DOM-based (`browser-platform.ts`); a native shell's
- * lifecycle and back are Capacitor's App plugin (`native-platform.ts`, #294).
+ * are Capacitor's App plugin and its store Preferences (`native-platform.ts`).
  * Only `src/platform/` may import Capacitor: the choice between the two
  * (`create-platform-services.ts`) and the native services.
  * `GameController`, the model, the planner and the save codec import none of
@@ -19,8 +19,8 @@ export type { PersistentStore };
  */
 export interface PlatformServices {
   /**
-   * The durable key-value store the save, the hint flags and the language
-   * choice are kept in, and the only way the app reaches it (#137 A4a).
+   * The durable key-value store the save, the hint flags, the language and
+   * the safety acknowledgement are kept in, the app's only way to it (A4a).
    */
   readonly store: PersistentStore;
   readonly lifecycle: AppLifecycle;
