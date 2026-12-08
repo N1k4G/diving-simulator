@@ -35,6 +35,9 @@ export const HUD_TEXT_SCALE_CAP = 1.3;
  */
 const SCALE_TOLERANCE = 0.01;
 
+/** How near, as a share, the measure must be to the computed size to be it. */
+const COMPUTED_AGREEMENT = 0.03;
+
 /** Digits, as the HUD's values are, and capitals, for a long enough line. */
 const PROBE_TEXT = "0123456789 ABCDEFGHIJ";
 
@@ -87,7 +90,15 @@ export function measureTextScale(probe: HTMLElement): number | null {
   context.font = `${style.fontWeight} ${DEFAULT_FONT_PX}px ${style.fontFamily}`;
   const reference = context.measureText(probe.textContent ?? "").width;
   const drawn = probe.getBoundingClientRect().width;
-  return reference > 0 && drawn > 0 ? drawn / reference : null;
+  if (!(reference > 0 && drawn > 0)) {
+    return null;
+  }
+  // Glyph advances are not exactly linear in the size, so the measure is a
+  // few thousandths off; where the computed font size says the same, it is
+  // the exact scale, and the cap lands on the 130 % sizes to the pixel.
+  const measured = drawn / reference;
+  const computed = Number.parseFloat(style.fontSize) / DEFAULT_FONT_PX;
+  return Math.abs(measured - computed) <= COMPUTED_AGREEMENT * computed ? computed : measured;
 }
 
 function setFactor(host: HTMLElement, name: string, value: number): void {
@@ -125,7 +136,7 @@ export function trackHudTextScale(probe: HTMLElement, host: HTMLElement): () => 
 
 /**
  * Keeps, on `host` as `--wreck-side-floor`, the least top the side may have
- * below the shell's top: 0.25rem under the topbar's name, chips and buttons,
+ * below the shell's top: under the topbar's name, chips and buttons,
  * and low enough that a warning's bar, which may stand over the HUD panel's
  * top padding as it does at 100 %, ends above the first row. Up to 100 % it
  * is above where the side stands (80 px upright); with larger text the name

@@ -2,10 +2,31 @@ const { expect, test } = require('./helpers/pinned-seed.cjs');
 const { textZoom } = require('./helpers/text-zoom.cjs');
 const { descendTo } = require('./helpers/start-dive.cjs');
 
-// WORK IN PROGRESS: measurement harness.
+// The dive HUD under large text (#169, owner decision 2026-12-08). Up to
+// 130 % it scales with the text, and depth, NDL (or the ceiling), the ascent
+// rate and the gas stay whole and uncovered, in both orientations and every
+// dive state, with the topbar's name and chip clear of the panel and every
+// control 8 px from the panel, the chip and the other controls. Above 130 %
+// the HUD keeps its size at 130 %, as a device's display does (the stated
+// exception to WCAG 1.4.4 in docs/decisions.md), and the four readouts stay
+// whole and uncovered.
+//
+// The text is scaled as Android's WebView scales it (a multiplier on font
+// sizes, rem boxes as they are) and as a root font size does
+// (tests/helpers/text-zoom.cjs). Each dive is resumed at 9 m at a paused
+// safety stop (the stop's row shows) on frames stepped by hand, in the fonts
+// of the Linux runner (Verdana and Lucida Console stand in for DejaVu where
+// they are not installed, as in tests/short-landscape.spec.js), and looked at
+// plain, with the gas page open and with the instructor panel open. The
+// least margins are logged and noted on the test: rule 8 of the layout
+// rules in docs/decisions.md quotes them from the Linux runner.
+//
+// The whole matrix runs in Chromium; Firefox and WebKit run a rebreather
+// with its O2 cylinder low, the tallest HUD, at 130 % and 200 %.
 
 const SAVE_KEY = 'diving-simulator.save-game';
 
+/** The page's frames, stepped by hand (tests/short-landscape.spec.js). */
 const PIN_FRAMES = () => {
   let now = 0;
   let queue = [];
@@ -27,46 +48,57 @@ const widerFonts = (page) =>
     content: ':root, body, .wreck-shell { font-family: Verdana, "DejaVu Sans", sans-serif !important; } .wreck-hud dd { font-family: "Lucida Console", "DejaVu Sans Mono", monospace !important; }',
   });
 
-const MODES = {
-  rec: { mode: 'rec', tanks: 0, edit: () => {} },
-  tec: { mode: 'tec', tanks: 3, edit: () => {} },
-  ccr: { mode: 'ccr', tanks: 0, edit: () => {} },
-  ccrO2: { mode: 'ccr', tanks: 0, edit: (state) => { state.ccr.oxygenCylinderPressureBar = 25; } },
+/** The dive states: open circuit, four cylinders, a rebreather, and one whose O2 cylinder is low (a danger row and a warning). */
+const DIVES = {
+  rec: { mode: 'rec', cylinders: 1 },
+  tec: { mode: 'tec', cylinders: 4 },
+  ccr: { mode: 'ccr' },
+  ccrO2: { mode: 'ccr', edit: (state) => { state.ccr.oxygenCylinderPressureBar = 25; } },
 };
 
-async function makeSave(browser, { mode, tanks, edit }) {
-  const context = await browser.newContext({ locale: 'en-GB' });
-  const page = await context.newPage();
-  await page.goto('/dist/');
-  await page.locator('[data-accept-safety]').click();
-  await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
-  for (let i = 0; i < tanks; i += 1) await page.locator('[data-setup-tank-add]').click();
-  await page.locator('[data-start-dive]').click();
-  await page.locator('[data-renderer=pixi] canvas').waitFor();
-  await descendTo(page, 1);
-  const saved = await page
-    .waitForFunction((key) => {
-      const parsed = JSON.parse(window.localStorage.getItem(key) ?? 'null');
-      return parsed !== null && parsed.state.elapsedTimeS > 0 ? parsed : null;
-    }, SAVE_KEY)
-    .then((handle) => handle.jsonValue());
-  await context.close();
-  const pressureBar = 1 + 9 / 10;
-  Object.assign(saved.state, {
-    depthM: 9,
-    maxDepthM: 20,
-    verticalVelocityMpm: 0,
-    bcdGasSurfaceLiters: (7 + 2 - 3 - 5 * Math.pow(1 / pressureBar, 0.7)) * pressureBar,
-    safetyStop: { needed: true, countdownStarted: true, remainingS: 172, paused: true, complete: false },
-  });
+const saves = new Map();
+
+/** A save of `mode` at 9 m, neutral, its safety stop paused, made once per worker. */
+async function saveFor(browser, { mode, cylinders = 1, edit = () => {} }) {
+  const key = `${mode} ${cylinders}`;
+  if (!saves.has(key)) {
+    const context = await browser.newContext({ locale: 'en-GB' });
+    const page = await context.newPage();
+    await page.goto('/dist/');
+    await page.locator('[data-accept-safety]').click();
+    await page.locator(`[data-setup-group=mode] [data-setup-option=${mode}]`).check();
+    for (let i = 1; i < cylinders; i += 1) await page.locator('[data-setup-tank-add]').click();
+    await page.locator('[data-start-dive]').click();
+    await page.locator('[data-renderer=pixi] canvas').waitFor();
+    await descendTo(page, 1);
+    const saved = await page
+      .waitForFunction((storageKey) => {
+        const parsed = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null');
+        return parsed !== null && parsed.state.elapsedTimeS > 0 ? parsed : null;
+      }, SAVE_KEY)
+      .then((handle) => handle.jsonValue());
+    await context.close();
+    const pressureBar = 1 + 9 / 10;
+    Object.assign(saved.state, {
+      depthM: 9,
+      maxDepthM: 20,
+      verticalVelocityMpm: 0,
+      bcdGasSurfaceLiters: (7 + 2 - 3 - 5 * Math.pow(1 / pressureBar, 0.7)) * pressureBar,
+      safetyStop: { needed: true, countdownStarted: true, remainingS: 172, paused: true, complete: false },
+    });
+    saves.set(key, saved);
+  }
+  const saved = structuredClone(saves.get(key));
   edit(saved.state);
   return JSON.stringify(saved);
 }
 
-async function openDive(browser, { locale, touch, size, zoom, save }) {
+/** The dive resumed in a context of its own, the text scaled before the page loads. */
+async function openDive(browser, { locale, touch, zoom, dive }) {
+  const save = await saveFor(browser, dive);
   const context = await browser.newContext({
     locale,
-    viewport: { width: size.width, height: size.height },
+    viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 },
     hasTouch: touch,
     isMobile: touch,
   });
@@ -87,6 +119,7 @@ async function openDive(browser, { locale, touch, size, zoom, save }) {
   return { context, page };
 }
 
+/** Resizes the page and lets the shell's trackers write the HUD's height (tests/short-landscape.spec.js). */
 async function stage(page, { width, height }) {
   await page.setViewportSize({ width, height });
   await page.evaluate(() => window.__stepFrames(2));
@@ -106,14 +139,14 @@ async function press(page, key) {
   await page.evaluate(() => window.__stepFrames(3));
 }
 
-/** Opens or closes the gas page (I steps through its pages, then closes) or the instructor panel (L). */
+/** Opens or closes the gas page (I steps through its pages, then closes) or the instructor panel (L); false where the dive has none. */
 async function setPanel(page, which, open) {
-  const selector = which === 'gas' ? '[data-gas-info]' : '.instructor-panel';
-  const key = which === 'gas' ? 'i' : 'l';
+  const selector = which === 'gas page' ? '[data-gas-info]' : '.instructor-panel';
+  const key = which === 'gas page' ? 'i' : 'l';
   for (let i = 0; i < 6; i += 1) {
     const shown = await page.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      return el !== null && !el.hidden && el.getClientRects().length > 0;
+      const element = document.querySelector(sel);
+      return element !== null && !element.hidden && element.getClientRects().length > 0;
     }, selector);
     if (shown === open) return true;
     await press(page, key);
@@ -122,221 +155,254 @@ async function setPanel(page, which, open) {
 }
 
 /**
- * Measured inside the page: the four priority readouts whole and uncovered,
- * the 8 px rule, and the HUD's font sizes.
+ * Measured inside the page. `readouts`: depth, NDL, the ascent rate and the
+ * gas (on a rebreather the O2 and diluent cylinders), each label and value
+ * with text drawn, not cut or ellipsised, inside the screen, every clipping
+ * box and the HUD panel, label and value apart, topmost at its points
+ * (elementFromPoint, the warning's bar hit-tested as if it took taps), and
+ * clear of every control, the chips, the topbar's name, the warning, the
+ * keys line and the panels. A gas row an open page or panel takes the place
+ * of (diagnostic.css, #258, #271) is not drawn and not asked for. `rule8`:
+ * every control a 44 px target 8 px from every other, from the HUD panel and
+ * from the status chip; the chip and the name clear of the HUD panel (it is
+ * no control: #358). `fonts`: the HUD's font sizes, by element.
  */
 function inspectHud() {
-  const out = [];
-  const margins = { rule8: Infinity, chipToHud: Infinity, readout: Infinity };
-  const drawn = (el) => {
-    if (!el || el.getClientRects().length === 0) return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+  const readouts = [];
+  const rule8 = [];
+  const margins = { readout: Infinity, controls: Infinity, chipToHud: Infinity };
+  const drawn = (element) => {
+    if (!element || element.getClientRects().length === 0) return false;
+    const r = element.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && getComputedStyle(element).visibility !== 'hidden';
   };
-  const textRects = (el) => {
+  const textRects = (element) => {
     const range = document.createRange();
-    range.selectNodeContents(el);
+    range.selectNodeContents(element);
     return [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
   };
   const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5
     && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
   const apart = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
-  const nameOf = (el) => el.dataset.control ?? el.getAttribute('aria-label') ?? el.className;
+  const nameOf = (element) => element.dataset.control ?? element.getAttribute('aria-label') ?? element.className;
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
   const hud = document.querySelector('.wreck-hud');
   const hudBox = hud.getBoundingClientRect();
-
-  const covers = [];
-  const buttons = [...document.querySelectorAll('.wreck-shell button')].filter(drawn);
-  for (const b of buttons) covers.push({ name: nameOf(b), rects: [b.getBoundingClientRect()] });
-  const BLOCKS = {
-    chip: '.status-chip',
-    speed: '.speed-chip',
-    keys: '.controls-hint',
-    warning: '.wreck-warning',
-    hint: '.onboarding-hint',
-    instructor: '.instructor-panel',
-    gasInfo: '[data-gas-info]',
-    notice: '[data-persistence-notice]',
-  };
-  for (const [name, sel] of Object.entries(BLOCKS)) {
-    const el = document.querySelector(sel);
-    if (drawn(el)) covers.push({ name, rects: [el.getBoundingClientRect()] });
-  }
-  for (const sel of ['.wreck-eyebrow', '.wreck-title']) {
-    const el = document.querySelector(sel);
-    if (drawn(el)) covers.push({ name: sel, rects: textRects(el) });
-  }
-
   const warning = document.querySelector('.wreck-warning');
-  const hiddenByLayout = [];
+
+  const buttons = [...document.querySelectorAll('.wreck-shell button')].filter(drawn);
+  const covers = buttons.map((b) => ({ name: nameOf(b), rects: [b.getBoundingClientRect()] }));
+  for (const [name, selector] of Object.entries({
+    chip: '.status-chip', speed: '.speed-chip', keys: '.controls-hint', warning: '.wreck-warning',
+    instructor: '.instructor-panel', gasInfo: '[data-gas-info]', notice: '[data-persistence-notice]',
+  })) {
+    const element = document.querySelector(selector);
+    if (drawn(element)) covers.push({ name, rects: [element.getBoundingClientRect()] });
+  }
+  for (const selector of ['.wreck-eyebrow', '.wreck-title']) {
+    const element = document.querySelector(selector);
+    if (drawn(element)) covers.push({ name: selector, rects: textRects(element) });
+  }
+
   if (drawn(warning)) warning.style.pointerEvents = 'auto';
   try {
     for (const metric of ['depth', 'ndl', 'ascentRate', 'gas', 'oxygenCylinder', 'diluentCylinder']) {
       const row = hud.querySelector(`[data-hud-metric="${metric}"]`);
-      if (!row || row.hidden) continue;
+      if (row === null || row.hidden) continue;
       if (!drawn(row)) {
-        if (['depth', 'ndl', 'ascentRate'].includes(metric)) out.push(`${metric} is not drawn`);
-        else hiddenByLayout.push(metric);
+        if (['depth', 'ndl', 'ascentRate'].includes(metric)) readouts.push(`${metric} is not drawn`);
         continue;
       }
       const rects = {};
-      for (const [what, el] of [['label', row.querySelector('dt')], ['value', row.querySelector('dd')]]) {
-        rects[what] = textRects(el);
-        if (rects[what].length === 0) out.push(`${metric} ${what} has no text drawn`);
-        if (el.scrollWidth > el.clientWidth + 1) out.push(`${metric} ${what} is cut (${el.scrollWidth} in ${el.clientWidth})`);
-        if (getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth) out.push(`${metric} ${what} ends in an ellipsis`);
-        let flagged = false;
+      for (const [what, element] of [['label', row.querySelector('dt')], ['value', row.querySelector('dd')]]) {
+        rects[what] = textRects(element);
+        if (rects[what].length === 0) readouts.push(`${metric} ${what} has no text drawn`);
+        if (element.scrollWidth > element.clientWidth + 1) readouts.push(`${metric} ${what} is cut (${element.scrollWidth} in ${element.clientWidth})`);
+        if (getComputedStyle(element).textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth) readouts.push(`${metric} ${what} ends in an ellipsis`);
+        let under = false;
         for (const r of rects[what]) {
-          if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) out.push(`${metric} ${what} runs off the screen`);
-          for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
-            const cs = getComputedStyle(a);
-            if (a !== hud && cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
-            const b = a.getBoundingClientRect();
-            const tol = a === hud ? 1.5 : 0.5;
-            if (r.left < b.left - tol || r.right > b.right + tol || r.top < b.top - tol || r.bottom > b.bottom + tol) {
-              out.push(`${metric} ${what} runs out of ${a.className || a.tagName} (${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)} in ${Math.round(b.left)}..${Math.round(b.right)} x ${Math.round(b.top)}..${Math.round(b.bottom)})`);
+          if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) readouts.push(`${metric} ${what} runs off the screen`);
+          for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
+            const style = getComputedStyle(box);
+            if (box !== hud && style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+            // The panel's 1 px border may take a glyph's overhang.
+            const slack = box === hud ? 1.5 : 0.5;
+            const b = box.getBoundingClientRect();
+            if (r.left < b.left - slack || r.right > b.right + slack || r.top < b.top - slack || r.bottom > b.bottom + slack) {
+              readouts.push(`${metric} ${what} runs out of ${box.className || box.tagName} (${Math.round(r.left)}-${Math.round(r.right)} in ${Math.round(b.left)}-${Math.round(b.right)})`);
               break;
             }
           }
-          for (const c of covers) {
-            for (const cr of c.rects) {
-              margins.readout = Math.min(margins.readout, apart(r, cr));
-              if (meet(r, cr)) out.push(`${metric} ${what} meets ${c.name}`);
+          for (const cover of covers) {
+            for (const c of cover.rects) {
+              margins.readout = Math.min(margins.readout, apart(r, c));
+              if (meet(r, c)) readouts.push(`${metric} ${what} meets ${cover.name}`);
             }
           }
           const y = r.top + r.height / 2;
           for (const x of [r.left + 1, r.left + r.width / 2, r.right - 1]) {
             const hit = document.elementFromPoint(x, y);
-            if (!flagged && (!hit || !row.contains(hit))) {
-              out.push(`${metric} ${what} is under ${hit ? (hit.className || hit.tagName) : 'nothing'}`);
-              flagged = true;
+            if (!under && (hit === null || !row.contains(hit))) {
+              readouts.push(`${metric} ${what} is under ${hit ? (hit.className || hit.tagName) : 'nothing'}`);
+              under = true;
             }
           }
         }
       }
-      for (const a of rects.label || []) {
-        for (const b of rects.value || []) if (meet(a, b)) out.push(`${metric}: the label and the value meet`);
+      for (const a of rects.label ?? []) {
+        for (const b of rects.value ?? []) if (meet(a, b)) readouts.push(`${metric}: the label and the value meet`);
       }
     }
   } finally {
     warning.style.pointerEvents = '';
   }
 
-  // The 8 px rule: the controls and the blocks, as tests/short-landscape.spec.js.
-  const items = buttons.map((b) => ({ name: nameOf(b), el: b, r: b.getBoundingClientRect() }));
-  for (const [name, sel] of Object.entries({ hud: '.wreck-hud', gasInfo: '[data-gas-info]', instructor: '.instructor-panel', keys: '.controls-hint', chip: '.status-chip', notice: '[data-persistence-notice]' })) {
-    const el = document.querySelector(sel);
-    if (drawn(el)) items.push({ name, el, r: el.getBoundingClientRect() });
+  const items = buttons.map((b) => ({ name: nameOf(b), element: b, r: b.getBoundingClientRect(), control: true }));
+  items.push({ name: 'hud', element: hud, r: hudBox, control: false });
+  const chip = document.querySelector('.status-chip');
+  if (drawn(chip)) items.push({ name: 'chip', element: chip, r: chip.getBoundingClientRect(), control: false });
+  for (const { name, r, control } of items) {
+    if (control && (r.width < 43.5 || r.height < 43.5)) rule8.push(`${name} is ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
-  const rule8 = [];
   for (let i = 0; i < items.length; i += 1) {
     for (let j = i + 1; j < items.length; j += 1) {
       const a = items[i];
       const b = items[j];
-      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
       const gap = apart(a.r, b.r);
-      const pair = [a.name, b.name].sort().join('/');
-      if (pair === 'chip/hud') {
+      if (!a.control && !b.control) {
         margins.chipToHud = Math.min(margins.chipToHud, gap);
-        if (gap < -0.5) rule8.push(`the chip meets the HUD panel`);
+        if (gap < 0) rule8.push('the chip meets the HUD panel');
       } else {
-        margins.rule8 = Math.min(margins.rule8, gap);
+        margins.controls = Math.min(margins.controls, gap);
         if (gap < 7.9) rule8.push(`${a.name} and ${b.name} are ${Math.round(gap)} px apart`);
       }
     }
   }
-  for (const sel of ['.wreck-eyebrow', '.wreck-title']) {
-    const el = document.querySelector(sel);
-    if (!drawn(el)) continue;
-    for (const r of textRects(el)) if (meet(r, hudBox)) rule8.push(`${sel} text meets the HUD panel`);
-  }
-  for (const { name, r } of items) {
-    if (name.length && items.find((it) => it.r === r).el.tagName === 'BUTTON' && (r.width < 43.5 || r.height < 43.5)) {
-      rule8.push(`${name} is ${Math.round(r.width)}x${Math.round(r.height)}`);
-    }
+  for (const selector of ['.wreck-eyebrow', '.wreck-title']) {
+    const element = document.querySelector(selector);
+    if (!drawn(element)) continue;
+    for (const r of textRects(element)) if (meet(r, hudBox)) rule8.push(`${selector} meets the HUD panel`);
   }
 
   const fonts = {};
-  for (const el of document.querySelectorAll('.wreck-hud dt, .wreck-hud dd, .wreck-warning, [data-gas-info] *')) {
-    if (!drawn(el)) continue;
-    const row = el.closest('[data-hud-metric]');
-    const key = row ? `${row.dataset.hudMetric} ${el.tagName}` : `${el.className || el.tagName}`;
-    if (!(key in fonts)) fonts[key] = parseFloat(getComputedStyle(el).fontSize);
+  for (const element of document.querySelectorAll('.wreck-hud dt, .wreck-hud dd, .wreck-warning, [data-gas-info] *')) {
+    if (!drawn(element)) continue;
+    const row = element.closest('[data-hud-metric]');
+    const key = row ? `${row.dataset.hudMetric} ${element.tagName}` : `${element.className || element.tagName}`;
+    if (!(key in fonts)) fonts[key] = Number.parseFloat(getComputedStyle(element).fontSize);
   }
-  return { readouts: out, rule8, margins, fonts, hiddenByLayout };
+  return { readouts, rule8, margins, fonts };
 }
 
-const TOUCH_SIZES = [
+const PHONES = [
   { name: '390x844', width: 390, height: 844 },
   { name: '360x640', width: 360, height: 640 },
   { name: '844x390', width: 844, height: 390 },
   { name: '667x375', width: 667, height: 375 },
 ];
-const DESK = [{ name: '1280x720', width: 1280, height: 720 }];
-const ZOOMS = (process.env.HUD_ZOOMS || 'text:1,text:1.15,text:1.3,root:1.3').split(',').map((z) => {
-  const [model, scale] = z.split(':');
-  return { model, scale: Number(scale) };
-});
+const DESKTOP = [{ name: '1280x720', width: 1280, height: 720 }];
+const PANELS = ['plain', 'gas page', 'instructor panel'];
 
-const saves = {};
-for (const [modeName, mode] of Object.entries(MODES)) {
-  test.describe(`measure ${modeName}`, () => {
-    test.beforeAll(async ({ browser }) => {
-      test.setTimeout(120_000);
-      saves[modeName] = await makeSave(browser, mode);
-    });
-    for (const locale of ['en-GB', 'de-DE']) {
-      for (const zoom of ZOOMS) {
-        for (const touch of [true, false]) {
-          test(`${modeName} ${locale} ${zoom.model} ${zoom.scale} ${touch ? 'touch' : 'desktop'}`, async ({ browser }) => {
-            test.setTimeout(180_000);
-            const sizes = touch ? TOUCH_SIZES : DESK;
-            const { context, page } = await openDive(browser, { locale, touch, size: sizes[0], zoom, save: saves[modeName] });
-            const lines = [];
-            for (const size of sizes) {
-              await stage(page, size);
-              for (const panel of ['plain', 'gas page', 'instructor']) {
-                if (panel === 'gas page' && !(await setPanel(page, 'gas', true))) continue;
-                if (panel === 'instructor' && !(await setPanel(page, 'instructor', true))) continue;
-                await page.evaluate(() => window.__stepFrames(2));
-                const r = await page.evaluate(inspectHud); r.open = await page.evaluate(() => [...document.querySelectorAll(".instructor-panel, [data-gas-info]")].filter((e) => !e.hidden && e.getClientRects().length).map((e) => e.className).join("+"));
-                const m = r.margins;
-                const fmt = (v) => (Number.isFinite(v) ? v.toFixed(1) : '-');
-                if (process.env.HUD_DUMP) {
-                  const dump = await page.evaluate(() => [...document.querySelectorAll('.wreck-shell *')]
-                    .filter((el) => el.tagName !== 'CANVAS' && !el.classList.contains('hud-scale-probe'))
-                    .map((el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return `${el.tagName}.${el.className} ${r.left.toFixed(2)},${r.top.toFixed(2)},${r.width.toFixed(2)},${r.height.toFixed(2)} ${cs.fontSize} ${cs.padding} ${cs.gap}`; })
-                    .join(String.fromCharCode(10)));
-                  require('fs').appendFileSync(process.env.HUD_DUMP, `== ${modeName} ${locale} ${zoom.model} ${zoom.scale} ${size.name} ${panel}${String.fromCharCode(10)}${dump}${String.fromCharCode(10)}`);
-                }
-                if (process.env.HUD_DIAG) {
-                  lines.push(`DIAG ${size.name} ${panel}: ` + await page.evaluate(() => {
-                    const hud = document.querySelector('.wreck-hud');
-                    const cs = getComputedStyle(hud);
-                    const rows = [...hud.querySelectorAll(':scope > div')].filter((r) => r.getClientRects().length).map((r) => {
-                      const dt = r.querySelector('dt'); const dd = r.querySelector('dd');
-                      r.style.width = 'min-content'; const minW = Math.round(r.getBoundingClientRect().width); r.style.width = '';
-                      return `${r.dataset.hudMetric} min=${minW} row=${Math.round(r.getBoundingClientRect().width)} dt=${Math.round(dt.getBoundingClientRect().width)}"${dt.textContent}" dd=${Math.round(dd.getBoundingClientRect().width)}"${dd.textContent}"`;
-                    });
-                    const t = document.querySelector('.wreck-topbar').getBoundingClientRect();
-                    const id = document.querySelector('.wreck-identity').getBoundingClientRect();
-                    const chip = document.querySelector('.status-chip').getBoundingClientRect();
-                    return `hud w=${Math.round(hud.getBoundingClientRect().width)} top=${Math.round(hud.getBoundingClientRect().top)} cols=${cs.gridTemplateColumns} | identity ${Math.round(id.top)}..${Math.round(id.bottom)} chip ${Math.round(chip.top)}..${Math.round(chip.bottom)} topbar ${Math.round(t.bottom)} // ` + rows.join(' // ');
-                  }));
-                }
-                lines.push(`MEASURE|${modeName}|${locale}|${zoom.model}|${zoom.scale}|${size.name}|${panel}|readouts:${r.readouts.join('; ') || 'ok'}|rule8:${r.rule8.join('; ') || 'ok'}|m8=${fmt(m.rule8)} chipHud=${fmt(m.chipToHud)} readout=${fmt(m.readout)}|open:${r.open}|hidden:${r.hiddenByLayout.join(',')}|fonts:${JSON.stringify(r.fonts)}`);
-                if (panel === 'gas page') await setPanel(page, 'gas', false);
-                if (panel === 'instructor') await setPanel(page, 'instructor', false);
-              }
-            }
-            console.log(lines.join('\n'));
-            await context.close();
-            expect(true).toBe(true);
-          });
+/** Every size and panel of one dive at one zoom: what is wrong, the least margins, and the HUD's font sizes by size and panel. */
+async function survey(browser, { locale, touch, zoom, dive }) {
+  const { context, page } = await openDive(browser, { locale, touch, zoom, dive });
+  const found = { readouts: [], rule8: [], fonts: {} };
+  const margins = { readout: Infinity, controls: Infinity, chipToHud: Infinity };
+  try {
+    for (const size of touch ? PHONES : DESKTOP) {
+      await stage(page, size);
+      for (const panel of PANELS) {
+        if (panel !== 'plain' && !(await setPanel(page, panel, true))) continue;
+        const at = `${size.name}, ${panel}`;
+        const result = await page.evaluate(inspectHud);
+        found.readouts.push(...result.readouts.map((p) => `${at}: ${p}`));
+        found.rule8.push(...result.rule8.map((p) => `${at}: ${p}`));
+        for (const [key, value] of Object.entries(result.margins)) margins[key] = Math.min(margins[key], value);
+        for (const [key, value] of Object.entries(result.fonts)) found.fonts[`${at}, ${key}`] = value;
+        if (panel !== 'plain') await setPanel(page, panel, false);
+      }
+    }
+  } finally {
+    await context.close();
+  }
+  return { ...found, margins };
+}
+
+/** The least margins, noted on the test and printed (CI's are the Linux runner's, docs/decisions.md rule 8). */
+function logMargins(label, margins) {
+  const px = (value) => (Number.isFinite(value) ? `${value.toFixed(1)} px` : '-');
+  const line = `readout to the nearest control, chip, name or panel ${px(margins.readout)}; control to control, HUD or chip ${px(margins.controls)}; chip to HUD ${px(margins.chipToHud)}`;
+  test.info().annotations.push({ type: `#169 margins ${label}`, description: line });
+  console.log(`#169 margins [${test.info().project.name}] ${label}: ${line}`);
+}
+
+const zoomName = ({ model, scale }) => `${model} ${Math.round(scale * 100)} %`;
+const text = (scale) => ({ model: 'text', scale });
+const root = (scale) => ({ model: 'root', scale });
+
+/**
+ * Up to 130 %: the readouts whole and uncovered and rule 8. In Chromium every
+ * dive on the phones in English at 115 and 130 % text and 130 % root, the
+ * desktop for four cylinders and the low O2 cylinder, and German for the
+ * latter (the HUD's labels are English, #232; the topbar's are not); in
+ * Firefox and WebKit the low O2 cylinder on the phones.
+ */
+const UP_TO_130 = [
+  ...['rec', 'tec', 'ccr', 'ccrO2'].flatMap((dive) => [text(1.15), text(1.3), root(1.3)]
+    .map((zoom) => ({ locale: 'en-GB', touch: true, dive, zoom, everyEngine: dive === 'ccrO2' && zoom.scale === 1.3 }))),
+  ...['tec', 'ccrO2'].flatMap((dive) => [text(1.3), root(1.3)].map((zoom) => ({ locale: 'en-GB', touch: false, dive, zoom }))),
+  ...[text(1.3), root(1.3)].map((zoom) => ({ locale: 'de-DE', touch: true, dive: 'ccrO2', zoom })),
+];
+
+for (const { locale, touch, dive, zoom, everyEngine } of UP_TO_130) {
+  const label = `${dive}, ${locale}, ${touch ? 'phones' : 'desktop'}, ${zoomName(zoom)}`;
+  test(`up to 130 %: the HUD's readouts are whole and uncovered, and the controls 8 px apart (${label})`, async ({ browser, browserName }) => {
+    test.skip(!everyEngine && browserName !== 'chromium', 'the full matrix runs in Chromium');
+    test.setTimeout(120_000);
+    const found = await survey(browser, { locale, touch, zoom, dive: DIVES[dive] });
+    logMargins(label, found.margins);
+    expect(found.readouts, found.readouts.join('\n')).toEqual([]);
+    expect(found.rule8, found.rule8.join('\n')).toEqual([]);
+  });
+}
+
+/**
+ * Above 130 %: the HUD's font sizes are those it has at 130 % (within
+ * 0.5 px), and the readouts stay whole and uncovered, in both models. In
+ * Chromium four cylinders and the low O2 cylinder on the phones and the
+ * latter on the desktop; in Firefox and WebKit the low O2 cylinder on the
+ * phones in the text model.
+ */
+const ABOVE_130 = [
+  { dive: 'ccrO2', touch: true, model: 'text', scales: [1.5, 2], everyEngine: true },
+  { dive: 'ccrO2', touch: true, model: 'root', scales: [1.5, 2] },
+  { dive: 'tec', touch: true, model: 'text', scales: [2] },
+  { dive: 'ccrO2', touch: false, model: 'text', scales: [2] },
+  { dive: 'ccrO2', touch: false, model: 'root', scales: [2] },
+];
+
+for (const { dive, touch, model, scales, everyEngine } of ABOVE_130) {
+  const label = `${dive}, ${touch ? 'phones' : 'desktop'}, ${model} model`;
+  test(`above 130 %: the HUD keeps its size at 130 % and its readouts stay whole and uncovered (${label})`, async ({ browser, browserName }) => {
+    test.skip(!everyEngine && browserName !== 'chromium', 'the full matrix runs in Chromium');
+    test.setTimeout(150_000);
+    const at130 = await survey(browser, { locale: 'en-GB', touch, zoom: { model, scale: 1.3 }, dive: DIVES[dive] });
+    expect(Object.keys(at130.fonts).length).toBeGreaterThan(0);
+    const problems = [];
+    for (const scale of scales) {
+      const zoom = { model, scale };
+      const found = await survey(browser, { locale: 'en-GB', touch, zoom, dive: DIVES[dive] });
+      logMargins(`${label}, ${zoomName(zoom)}`, found.margins);
+      problems.push(...found.readouts.map((p) => `${zoomName(zoom)}, ${p}`));
+      for (const [key, size] of Object.entries(found.fonts)) {
+        const capped = at130.fonts[key];
+        if (capped !== undefined && Math.abs(size - capped) > 0.5) {
+          problems.push(`${zoomName(zoom)}, ${key}: ${size} px, ${capped} px at 130 %`);
         }
       }
     }
+    expect(problems, problems.join('\n')).toEqual([]);
   });
 }

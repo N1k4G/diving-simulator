@@ -86,7 +86,7 @@ summary:focus-visible {
 .wreck-eyebrow {
   margin: 0 0 0.5rem;
   color: #83d9e7;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--hud-font-factor, 1));
   font-weight: 800;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -698,7 +698,9 @@ summary:focus-visible {
      size grows to 130 % of 16 px and no further; its width also grows with
      a text multiplier (Android's WebView), which grows no rem; its font
      sizes take --hud-font-factor, 1 up to 130 %. The side stands below the
-     topbar's name and chip as they grow (--wreck-side-floor). */
+     topbar's name and chip as they grow (--wreck-side-floor); they, and the
+     keys' line in the dock, take the factor too, so above 130 % they do not
+     push the HUD down into the dock. */
   --hud-rem: min(1rem, 20.8px);
   --hud-width-rem: calc(var(--hud-rem) * var(--hud-width-factor, 1));
 
@@ -755,7 +757,7 @@ summary:focus-visible {
 
 .wreck-title {
   margin: 0;
-  font-size: clamp(1.35rem, 3vw, 2rem);
+  font-size: clamp(1.35rem * var(--hud-font-factor, 1), 3vw, 2rem * var(--hud-font-factor, 1));
 }
 
 .status-chip {
@@ -765,7 +767,7 @@ summary:focus-visible {
   border-radius: 999px;
   color: #74efbc;
   background: rgb(3 24 32 / 80%);
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--hud-font-factor, 1));
   font-weight: 800;
 }
 
@@ -1220,7 +1222,7 @@ summary:focus-visible {
   }
 
   .wreck-topbar .wreck-title {
-    font-size: 1rem;
+    font-size: calc(1rem * var(--hud-font-factor, 1));
   }
 
   /* The column is 136 px and the chip's words 117 px on win32's fonts and
@@ -1228,7 +1230,7 @@ summary:focus-visible {
      it 8 px from the first button on both. */
   .status-chip {
     padding-inline: 0.3rem;
-    font-size: 0.68rem;
+    font-size: calc(0.68rem * var(--hud-font-factor, 1));
   }
 }
 
@@ -1320,7 +1322,7 @@ summary:focus-visible {
   border-radius: 999px;
   color: #f6db72;
   background: rgb(3 24 32 / 80%);
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--hud-font-factor, 1));
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1353,7 +1355,7 @@ summary:focus-visible {
     right: 0.5rem;
     padding: 0.1rem 0.4rem;
     background: rgb(3 24 32);
-    font-size: 0.72rem;
+    font-size: calc(0.72rem * var(--hud-font-factor, 1));
     line-height: 1.2;
   }
 
@@ -1689,7 +1691,7 @@ summary:focus-visible {
   max-width: 26rem;
   margin: 0;
   color: #9dc8cf;
-  font-size: 0.76rem;
+  font-size: calc(0.76rem * var(--hud-font-factor, 1));
 }
 
 @media (width <= 720px) {
@@ -2382,12 +2384,12 @@ summary:focus-visible {
 
   .wreck-eyebrow {
     margin: 0;
-    font-size: 0.65rem;
+    font-size: calc(0.65rem * var(--hud-font-factor, 1));
     letter-spacing: 0.1em;
   }
 
   .wreck-title {
-    font-size: 1.15rem;
+    font-size: calc(1.15rem * var(--hud-font-factor, 1));
     line-height: 1.2;
   }
 
