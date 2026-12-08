@@ -155,6 +155,30 @@ async function setPanel(page, which, open) {
 }
 
 /**
+ * Waits until the shell's trackers have written what the last change asks
+ * (their ResizeObservers run on the browser's own frames, not the stepped
+ * ones): the shell's properties and the side's boxes the same over 50 ms.
+ */
+async function settle(page) {
+  await page.evaluate(async () => {
+    const snapshot = () => JSON.stringify([
+      document.querySelector('.wreck-shell').style.cssText,
+      ...['.wreck-hud', '.wreck-side', '.instructor-panel', '[data-gas-info]'].map((selector) => {
+        const element = document.querySelector(selector);
+        return element === null ? null : element.getBoundingClientRect().toJSON();
+      }),
+    ]);
+    let last = snapshot();
+    for (let i = 0; i < 40; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const now = snapshot();
+      if (now === last) return;
+      last = now;
+    }
+  });
+}
+
+/**
  * Measured inside the page. `readouts`: depth, NDL, the ascent rate and the
  * gas (on a rebreather the O2 and diluent cylinders), each label and value
  * with text drawn, not cut or ellipsised, inside the screen, every clipping
@@ -316,6 +340,7 @@ async function survey(browser, { locale, touch, zoom, dive }) {
       for (const panel of PANELS) {
         if (panel !== 'plain' && !(await setPanel(page, panel, true))) continue;
         const at = `${size.name}, ${panel}`;
+        await settle(page);
         const result = await page.evaluate(inspectHud);
         found.readouts.push(...result.readouts.map((p) => `${at}: ${p}`));
         found.rule8.push(...result.rule8.map((p) => `${at}: ${p}`));

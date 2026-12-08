@@ -1828,8 +1828,20 @@ summary:focus-visible {
    360x640 and 375x667, and on linux fonts at 360x640 at a deco stop.
    tests/in-dive-controls.spec.js measures 320 to 390px. */
 @media (width <= 360px) and (orientation: portrait), (height <= 700px) and (orientation: portrait) {
+  /* The gap does not grow with a root font size (#169), as it does not
+     with Android's text multiplier. */
   .wreck-hud {
-    row-gap: calc(0.25 * var(--hud-rem));
+    row-gap: calc(0.25 * var(--wreck-control-rem));
+  }
+
+  /* Under larger text the values' lines below depth close to their font
+     size (#169, --hud-value-line-height, hud-text-scale.ts): on DejaVu Sans
+     Mono, the Linux runner's, a line is 1.16 of it, and at 130 % a
+     rebreather's rows stood 15 px into the setpoint buttons and 23 px into
+     the D-pad at 360x640. Depth's line keeps its height, so its value stays
+     clear of a warning's bar above the HUD. At 100 % the line is as it was. */
+  .wreck-hud div:not([data-hud-metric="depth"]) dd {
+    line-height: var(--hud-value-line-height, normal);
   }
 
   .wreck-column:has(> .gas-info:not([hidden])) .wreck-hud > div:not([data-hud-metric="depth"], [data-hud-metric="ascentRate"], [data-hud-metric="time"], [data-hud-metric="ndl"], [data-hud-metric="safetyStop"], [data-hud-metric="thirds"]) {
