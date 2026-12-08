@@ -142,11 +142,10 @@ export function trackSideFloor(
 ): () => void {
   const update = () => {
     const top = host.getBoundingClientRect().top + host.clientTop;
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     let floor = 0;
     for (const element of band) {
       for (const box of element.getClientRects()) {
-        if (box.width > 1 && box.height > 1) floor = Math.max(floor, box.bottom - top + rem / 4);
+        if (box.width > 1 && box.height > 1) floor = Math.max(floor, box.bottom - top);
       }
     }
     if (!warning.hidden && warning.getClientRects().length > 0) {
