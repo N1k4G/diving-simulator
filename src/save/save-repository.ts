@@ -23,9 +23,9 @@ import type { SessionSnapshot } from "./session-snapshot";
  * in `src/platform/browser-platform.ts`) performs a `set` or `remove`
  * synchronously, inside the call, and only reports it through the promise.
  * A page's `pagehide` does not wait for a promise, so the save written there
- * is in storage only because of this. A store that writes later, as
- * Capacitor Preferences does, cannot promise that, and what it does instead
- * as the app is reclaimed is #137 A5b's. `PlatformServices.store` is one.
+ * is in storage only because of this. Capacitor Preferences, the native
+ * store, applies it later, on its own thread; the background's save is made
+ * on Android's pause instead (#137 A5b). `PlatformServices.store` is one.
  */
 export interface PersistentStore {
   /** The value under `key`, or null when there is none. */

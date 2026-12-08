@@ -10,6 +10,17 @@ import { createPlatformServices } from "../../src/platform/create-platform-servi
 import { createNativePlatformServices } from "../../src/platform/native-platform";
 import type { LifecycleDocument, WakeLockLike } from "../../src/app/lifecycle";
 import type { PlatformServices } from "../../src/platform/platform-services";
+import {
+  WEB_STORAGE_MIGRATED_KEY,
+  type WebStorage,
+} from "../../src/platform/preferences-store";
+import { createInitialDiveState } from "../../src/core/dive-state";
+import { encodeSaveGame } from "../../src/save/save-game";
+import {
+  LocalSaveRepository,
+  SAVE_GAME_STORAGE_KEY,
+  serialStore,
+} from "../../src/save/save-repository";
 
 // The native shell's services (#294, #296) over Capacitor's App plugin, which
 // is stood in for here: what Android reports is emitted by the test.
@@ -39,7 +50,47 @@ const plugin = vi.hoisted(() => {
 });
 const capacitor = vi.hoisted(() => ({ native: false }));
 
+/**
+ * Capacitor's Preferences plugin (#137 A5b): what it holds, the calls it was
+ * handed, and, where `held`, each call answered only when the test says.
+ */
+const preferences = vi.hoisted(() => {
+  const values = new Map<string, string>();
+  const calls: string[] = [];
+  const waiting: (() => void)[] = [];
+  const control = { held: false, refuse: false };
+  const call = <T>(name: string, apply: () => T): Promise<T> => {
+    calls.push(name);
+    return new Promise<T>((resolve, reject) => {
+      const settle = () => (control.refuse ? reject(new Error("refused")) : resolve(apply()));
+      if (control.held) waiting.push(settle);
+      else settle();
+    });
+  };
+  return {
+    values,
+    calls,
+    control,
+    answer: () => waiting.shift()?.(),
+    reset: () => {
+      values.clear();
+      calls.length = 0;
+      waiting.length = 0;
+      control.held = false;
+      control.refuse = false;
+    },
+    Preferences: {
+      get: ({ key }: { key: string }) =>
+        call(`get ${key}`, () => ({ value: values.get(key) ?? null })),
+      set: ({ key, value }: { key: string; value: string }) =>
+        call(`set ${key}`, () => void values.set(key, value)),
+      remove: ({ key }: { key: string }) => call(`remove ${key}`, () => void values.delete(key)),
+    },
+  };
+});
+
 vi.mock("@capacitor/app", () => ({ App: plugin.App }));
+vi.mock("@capacitor/preferences", () => ({ Preferences: preferences.Preferences }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: () => capacitor.native },
 }));
@@ -111,6 +162,11 @@ function browser(wakeLock: WakeLockLike | null = null): PlatformServices {
   });
 }
 
+/** The native services' environment over this test's page and an empty WebView storage. */
+function environment(wakeLock: WakeLockLike | null = null) {
+  return { browser: browser(wakeLock), document: pageDocument(), webStorage: webStorage() };
+}
+
 function recorder() {
   const calls: string[] = [];
   return {
@@ -122,8 +178,19 @@ function recorder() {
   };
 }
 
+/** The WebView's `localStorage`, holding `entries`. */
+function webStorage(entries: Record<string, string> = {}): () => WebStorage {
+  const keys = Object.keys(entries);
+  return () => ({
+    length: keys.length,
+    key: (index) => keys[index] ?? null,
+    getItem: (key) => entries[key] ?? null,
+  });
+}
+
 beforeEach(() => {
   page = new FakeDocument();
+  preferences.reset();
   plugin.listeners.clear();
   plugin.state.isActive = true;
   plugin.state.stateRead = Promise.resolve();
@@ -137,7 +204,7 @@ afterEach(() => {
 
 describe("the native lifecycle (#294)", () => {
   it("maps the plugin's pause and resume to background and foreground, once per change", async () => {
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     const { calls, listener } = recorder();
     platform.lifecycle.watch(listener);
     expect(platform.lifecycle.inForeground).toBe(true);
@@ -159,7 +226,7 @@ describe("the native lifecycle (#294)", () => {
 
   it("reports an app already in the background at once, to every watch", async () => {
     plugin.state.isActive = false;
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     expect(platform.lifecycle.inForeground).toBe(false);
     const first = recorder();
     platform.lifecycle.watch(first.listener);
@@ -177,7 +244,7 @@ describe("the native lifecycle (#294)", () => {
   it("takes a change reported while the state is read over the state read", async () => {
     let answer: () => void = () => undefined;
     plugin.state.stateRead = new Promise((resolve) => (answer = resolve));
-    const pending = createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const pending = createNativePlatformServices(environment());
     await vi.waitFor(() => expect(plugin.App.getState).toHaveBeenCalled());
     emit("pause");
     // The read began before the pause, so it answers active.
@@ -189,7 +256,7 @@ describe("the native lifecycle (#294)", () => {
   it("takes the app to be in the foreground where its state cannot be read", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     plugin.App.getState.mockRejectedValueOnce(new Error("bridge"));
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     expect(platform.lifecycle.inForeground).toBe(true);
     expect(error).toHaveBeenCalledTimes(1);
     error.mockRestore();
@@ -197,7 +264,7 @@ describe("the native lifecycle (#294)", () => {
 
   it("comes to the foreground only once the page is visible, so the wake lock is asked for on a visible page", async () => {
     const { requests, wakeLock } = wakeLockOn(page);
-    const platform = await createNativePlatformServices({ browser: browser(wakeLock), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment(wakeLock));
     const { calls, listener } = recorder();
     // As the dive screen does (src/app/wreck-app.ts).
     platform.lifecycle.watch({
@@ -229,7 +296,7 @@ describe("the native lifecycle (#294)", () => {
   });
 
   it("leaves the app in the background where it pauses again before the page shows", async () => {
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     const { calls, listener } = recorder();
     platform.lifecycle.watch(listener);
     emit("pause");
@@ -244,7 +311,7 @@ describe("the native lifecycle (#294)", () => {
   });
 
   it("goes to the background where the page is hidden while the app is active", async () => {
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     const { calls, listener } = recorder();
     platform.lifecycle.watch(listener);
     page.set("hidden");
@@ -253,7 +320,7 @@ describe("the native lifecycle (#294)", () => {
   });
 
   it("stops telling a watch once it stops, and a watch stopped by another is not told", async () => {
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     const first = recorder();
     const second = recorder();
     let stopSecond: () => void = () => undefined;
@@ -279,7 +346,7 @@ describe("the native lifecycle (#294)", () => {
 describe("the native back (#296)", () => {
   it("asks the app's handlers, newest first, and leaves the app where none takes it", async () => {
     const historyBack = vi.fn();
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument(), historyBack });
+    const platform = await createNativePlatformServices({ ...environment(), historyBack });
     const asked: string[] = [];
     const removeOld = platform.backNavigation.onBack(() => {
       asked.push("old");
@@ -304,7 +371,7 @@ describe("the native back (#296)", () => {
 
   it("walks the WebView's history back where it has some and no handler takes the back", async () => {
     const historyBack = vi.fn();
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument(), historyBack });
+    const platform = await createNativePlatformServices({ ...environment(), historyBack });
     emit("backButton", { canGoBack: true });
     expect(historyBack).toHaveBeenCalledTimes(1);
     expect(plugin.App.exitApp).not.toHaveBeenCalled();
@@ -317,7 +384,7 @@ describe("the native back (#296)", () => {
   it("logs, never throws, where the plugin refuses to leave", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     plugin.App.exitApp.mockRejectedValueOnce(new Error("refused"));
-    await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    await createNativePlatformServices(environment());
     expect(() => emit("backButton", { canGoBack: false })).not.toThrow();
     await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
     error.mockRestore();
@@ -325,16 +392,49 @@ describe("the native back (#296)", () => {
 });
 
 describe("the native services (#294)", () => {
-  it("keep the browser's store and wake lock", async () => {
+  it("keep the browser's wake lock, and keep the store in Preferences, not the WebView's storage", async () => {
     const services = browser();
-    const platform = await createNativePlatformServices({ browser: services, document: pageDocument() });
-    expect(platform.store).toBe(services.store);
+    const platform = await createNativePlatformServices({ ...environment(), browser: services });
     expect(platform.wakeLock).toBe(services.wakeLock);
     expect(platform.backNavigation).toBeInstanceOf(BackHandlerStack);
+    expect(platform.store).not.toBe(services.store);
+    await platform.store.set("k", "v");
+    expect(preferences.values.get("k")).toBe("v");
+    expect(await services.store.get("k")).toBeNull();
+    await platform.store.remove("k");
+    expect(preferences.calls.slice(-2)).toEqual(["set k", "remove k"]);
+  });
+
+  it("copy what the WebView's storage held into Preferences before the app is handed them", async () => {
+    const platform = await createNativePlatformServices({
+      ...environment(),
+      webStorage: webStorage({ [SAVE_GAME_STORAGE_KEY]: "save", "diving-simulator.locale": "de" }),
+    });
+    expect(await platform.store.get(SAVE_GAME_STORAGE_KEY)).toBe("save");
+    expect(await platform.store.get("diving-simulator.locale")).toBe("de");
+    expect(preferences.values.get(WEB_STORAGE_MIGRATED_KEY)).toBe("1");
+  });
+
+  it("come up on Preferences where the copy fails, logged, and copy at the next start", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    const platform = await createNativePlatformServices({ ...environment(), webStorage: blocked });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(preferences.values.has(WEB_STORAGE_MIGRATED_KEY)).toBe(false);
+    await platform.dispose();
+    error.mockRestore();
+
+    const next = await createNativePlatformServices({
+      ...environment(),
+      webStorage: webStorage({ [SAVE_GAME_STORAGE_KEY]: "save" }),
+    });
+    expect(await next.store.get(SAVE_GAME_STORAGE_KEY)).toBe("save");
   });
 
   it("remove every listener they added to the plugin and the page", async () => {
-    const platform = await createNativePlatformServices({ browser: browser(), document: pageDocument() });
+    const platform = await createNativePlatformServices(environment());
     expect([...plugin.listeners.keys()].sort()).toEqual([
       "appStateChange",
       "backButton",
@@ -356,10 +456,71 @@ describe("the native services (#294)", () => {
   });
 });
 
+describe("the save on Android's pause (#137 A5b)", () => {
+  const gradientFactors = { lowPercent: 30, highPercent: 70 };
+
+  /**
+   * The app over the native services as `wreck-app.ts` assembles it: one
+   * `serialStore`, one repository, and the background's save made in
+   * `background()`. Preferences answer only when the test says.
+   */
+  async function app() {
+    const platform = await createNativePlatformServices(environment());
+    const repository = new LocalSaveRepository(serialStore(platform.store));
+    const saves: ReturnType<LocalSaveRepository["save"]>[] = [];
+    platform.lifecycle.watch({
+      background: () => saves.push(repository.save(createInitialDiveState(42), gradientFactors)),
+      foreground: () => undefined,
+    });
+    preferences.calls.length = 0;
+    preferences.control.held = true;
+    return { repository, saves };
+  }
+
+  it("hands the background's save to Preferences inside the pause listener, and settles with its answer", async () => {
+    const { saves } = await app();
+    emit("pause");
+    expect(preferences.calls).toEqual([`set ${SAVE_GAME_STORAGE_KEY}`]);
+    let settled = false;
+    void saves[0]!.then(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    preferences.answer();
+    const { saveGame, persisted } = await saves[0]!;
+    expect(persisted).toBe(true);
+    expect(preferences.values.get(SAVE_GAME_STORAGE_KEY)).toBe(encodeSaveGame(saveGame));
+  });
+
+  it("hands it over as soon as the write before it is answered, in the background", async () => {
+    const { repository, saves } = await app();
+    const autosave = repository.save(createInitialDiveState(7), gradientFactors);
+    emit("pause");
+    expect(preferences.calls).toEqual([`set ${SAVE_GAME_STORAGE_KEY}`]);
+    preferences.answer();
+    await autosave;
+    await vi.waitFor(() => expect(preferences.calls).toHaveLength(2));
+    preferences.answer();
+    const { saveGame, persisted } = await saves[0]!;
+    expect(persisted).toBe(true);
+    expect(preferences.values.get(SAVE_GAME_STORAGE_KEY)).toBe(encodeSaveGame(saveGame));
+  });
+
+  it("reports a save Preferences refuses as not persisted, so the app can say so (#282)", async () => {
+    const { saves } = await app();
+    preferences.control.refuse = true;
+    emit("pause");
+    preferences.answer();
+    await expect(saves[0]).resolves.toMatchObject({ persisted: false, cleared: false });
+    expect(preferences.values.has(SAVE_GAME_STORAGE_KEY)).toBe(false);
+  });
+});
+
 describe("createPlatformServices (#294)", () => {
   beforeEach(() => {
-    // The browser's services read the page's document where none is given.
+    // The browser's services read the page's document, and the native ones
+    // the WebView's storage, where none is given.
     vi.stubGlobal("document", page);
+    vi.stubGlobal("window", { localStorage: webStorage()() });
   });
 
   it("assembles the browser's services off Capacitor, and loads nothing native", async () => {
@@ -393,7 +554,7 @@ describe("bootstrap.ts (#294)", () => {
         dispose = () => undefined;
       },
     }));
-    vi.stubGlobal("window", {});
+    vi.stubGlobal("window", { localStorage: webStorage()() });
     vi.stubGlobal("document", {
       visibilityState: "visible",
       addEventListener: () => undefined,
