@@ -1771,6 +1771,17 @@ summary:focus-visible {
   }
 }
 
+/* On a phone up to 360 px wide or 700 px tall the panel's padding above and
+   below does not grow with a root font size (#169), as it does not with
+   Android's text multiplier: grown at 130 % it took a rebreather's HUD to
+   3 px from the D-pad at 360x640 on the Linux runner. Before the rule
+   below, which narrows it on a short screen. */
+@media (width <= 360px) and (orientation: portrait), (height <= 700px) and (orientation: portrait) {
+  .wreck-hud {
+    padding-block: calc(0.8 * var(--wreck-control-rem));
+  }
+}
+
 /* A short screen held upright (#258): 320x568, where the two columns above
    were 132px each, so most labels wrapped, values ran out of their cell
    and the rebreather's eleven rows stood 353px tall, into the dock on linux
@@ -1786,7 +1797,7 @@ summary:focus-visible {
 @media (height <= 600px) and (orientation: portrait) {
   .wreck-hud {
     grid-template-columns: minmax(0, 1fr);
-    padding-block: calc(0.6 * var(--hud-rem));
+    padding-block: calc(0.6 * var(--wreck-control-rem));
   }
 
   .wreck-hud div {
