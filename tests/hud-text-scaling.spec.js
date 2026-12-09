@@ -342,6 +342,9 @@ const PHONES = [
   { name: '360x640', width: 360, height: 640 },
   { name: '844x390', width: 844, height: 390 },
   { name: '667x375', width: 667, height: 375 },
+  // The shortest phones held sideways (#256 supports 844x390 down to 568x320).
+  { name: '640x360', width: 640, height: 360 },
+  { name: '568x320', width: 568, height: 320 },
 ];
 /** The smallest phones upright, where a rebreather's HUD, Learn and the setpoint buttons take the whole height. */
 const SMALL_PHONES = [
@@ -396,8 +399,8 @@ const root = (scale) => ({ model: 'root', scale });
 
 /**
  * Up to 130 %: the readouts whole and uncovered and rule 8. In Chromium every
- * dive on the phones in English at 115 and 130 % text and 130 % root, the
- * rebreathers also on the smallest phones and at 100 %, the desktop for four
+ * dive on the phones in English at 100, 115 and 130 % text and 130 % root,
+ * the rebreathers also on the smallest phones upright, the desktop for four
  * cylinders and the low O2 cylinder, and German for the latter (the HUD's
  * labels are English, #232; the topbar's are not); in Firefox and WebKit the
  * low O2 cylinder on the phones.
@@ -405,7 +408,7 @@ const root = (scale) => ({ model: 'root', scale });
 const UP_TO_130 = [
   ...['rec', 'tec', 'ccr', 'ccrO2'].flatMap((dive) => {
     const rebreather = dive.startsWith('ccr');
-    return [...(rebreather ? [text(1)] : []), text(1.15), text(1.3), root(1.3)]
+    return [text(1), text(1.15), text(1.3), root(1.3)]
       .map((zoom) => ({ locale: 'en-GB', touch: true, dive, zoom, small: rebreather, everyEngine: dive === 'ccrO2' && zoom.scale === 1.3 }));
   }),
   ...['tec', 'ccrO2'].flatMap((dive) => [text(1.3), root(1.3)].map((zoom) => ({ locale: 'en-GB', touch: false, dive, zoom }))),

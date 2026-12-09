@@ -2432,7 +2432,12 @@ summary:focus-visible {
   .wreck-shell {
     --wreck-gutter: calc(0.5 * var(--wreck-control-rem));
     --wreck-side-top: max(3.75 * var(--wreck-control-rem), var(--wreck-side-floor, 0px) - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
-    --wreck-hud-width: min(var(--wreck-column-short-width), 100% - 3.25 * var(--wreck-control-rem));
+    /* The HUD's width, padding and gaps here keep their size under a root
+       font size, as under Android's text multiplier (#169), and only its
+       text grows: grown at 130 % it stood 572 px wide at 640x360 and its
+       last rows over the D-pad's ascend button. Up to 100 % they equal
+       --wreck-column-short-width's. */
+    --wreck-hud-width: min(32 * var(--wreck-control-rem), 100% - 3.25 * var(--wreck-control-rem));
     --wreck-pad-room: calc(10.5 * var(--wreck-control-rem));
 
     width: 100%;
@@ -2507,9 +2512,9 @@ summary:focus-visible {
 
   .wreck-hud {
     width: var(--wreck-hud-width);
-    padding: calc(0.5 * var(--hud-rem)) calc(0.75 * var(--hud-rem));
-    row-gap: calc(0.125 * var(--hud-rem));
-    column-gap: var(--hud-rem);
+    padding: calc(0.5 * var(--wreck-control-rem)) calc(0.75 * var(--wreck-control-rem));
+    row-gap: calc(0.125 * var(--wreck-control-rem));
+    column-gap: var(--wreck-control-rem);
   }
 
   /* Labels without letter-spacing, as upright (#258): on a wider font than
@@ -2530,7 +2535,12 @@ summary:focus-visible {
   }
 
   .wreck-hud div {
-    gap: calc(0.5 * var(--hud-rem));
+    gap: calc(0.5 * var(--wreck-control-rem));
+  }
+
+  /* The ascent chevrons stand in the panel's padding, which keeps its size. */
+  .wreck-hud .ascent-chevrons {
+    right: calc(-0.7 * var(--wreck-control-rem));
   }
 
   /* The stop's value is the longest, so its row takes both columns: one line
@@ -2600,14 +2610,66 @@ summary:focus-visible {
     /* A rebreather under an overhead shows seven rows, the rule of thirds'
        the last: at 568x320 they stand across the pad's top row, so the
        padding, the gaps and the line height (whole pixels, as the hint's
-       offset is) close up to leave 8px to it, in Firefox too. */
+       offset is) close up to leave 8px to it, in Firefox too. They keep
+       that size under a root font size, as under Android's text multiplier
+       (#169): grown at 130 %, a rebreather's NDL value stood under the
+       D-pad's ascend button. */
     .wreck-hud {
-      padding-block: 0.25rem;
+      padding-block: calc(0.25 * var(--wreck-control-rem));
       row-gap: 0;
     }
 
     .wreck-hud dd {
-      line-height: 1rem;
+      line-height: var(--wreck-control-rem);
+    }
+
+    /* Under larger text (#169) the HUD alone grows, to 130 %, as on the
+       smallest phones upright: the topbar's text, the warning's (further
+       down) and the labels of the dive's buttons keep their size at 100 %,
+       so the side starts where it does at 100 %. The first column takes
+       the width its rows need and the second the rest ("Rebreather loop"
+       did not fit half the panel and took two lines, below), the labels' lines
+       close up as the values' do, and the panel's padding and gaps narrow,
+       the ascent chevrons kept inside it. So a rebreather's seven rows
+       stand 8 px or more above the D-pad at 130 %, on Verdana as on
+       DejaVu. */
+    .wreck-shell {
+      --wreck-chrome-factor: var(--wreck-text-hold, 1);
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud {
+      grid-template-columns: auto minmax(0, 1fr);
+      padding-inline: calc(0.5 * var(--wreck-control-rem));
+      column-gap: calc(0.5 * var(--wreck-control-rem));
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud div {
+      gap: calc(0.25 * var(--wreck-control-rem));
+    }
+
+    /* On a rebreather the cylinder's row ("Rebreather loop", or its
+       bailout) and the O2 cylinder's ("⚠ 25 bar" when low, the sign as
+       wide as an emoji where the font lacks it) are the widest: they share
+       the first column, the dive time taking the cylinder's place in the
+       second. */
+    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) {
+      grid-auto-flow: dense;
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) > [data-hud-metric="time"] {
+      grid-column: 2;
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) > [data-hud-metric="cylinder"] {
+      grid-column: 1;
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud dt {
+      line-height: var(--wreck-control-rem);
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud .ascent-chevrons {
+      right: calc(-0.5 * var(--wreck-control-rem));
     }
 
     /* NDL's row, the next longest, takes both columns here too: the HUD
@@ -2751,7 +2813,8 @@ summary:focus-visible {
 
   /* The warning's bar, as on a phone upright (above): across the topbar's
      row, framing the buttons, which stand over it; its text flows beside
-     them and ends above the HUD. */
+     them and ends above the HUD. Its place and padding keep their size
+     under a root font size, as the buttons it frames do (#169). */
   .wreck-shell {
     --wreck-warning-buttons: calc((2 * 2.75 + 2 * 0.5) * var(--wreck-control-rem));
   }
@@ -2761,15 +2824,23 @@ summary:focus-visible {
   }
 
   .wreck-warning {
-    top: calc(0.125rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
-    right: calc(0.375rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
-    left: calc(0.375rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    top: calc(0.125 * var(--wreck-control-rem) + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: calc(0.375 * var(--wreck-control-rem) + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    left: calc(0.375 * var(--wreck-control-rem) + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
     max-width: none;
-    padding: 0.25rem 0.6rem;
+    padding: calc(0.25 * var(--wreck-control-rem)) calc(0.6 * var(--wreck-control-rem));
     font-size: calc(0.8rem * var(--hud-font-factor, 1));
     line-height: 1.2;
     text-align: left;
     transform: none;
+  }
+
+  /* At 568x320 the warning's text keeps its size at 100 % under larger
+     text, as the topbar's does (above, #169). */
+  @media (height <= 340px) {
+    .wreck-warning {
+      font-size: calc(0.8rem * var(--wreck-text-hold, 1));
+    }
   }
 
   .wreck-warning::before {
