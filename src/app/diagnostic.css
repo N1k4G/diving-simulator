@@ -815,6 +815,9 @@ summary:focus-visible {
   color: #bcecf4;
   background: rgb(3 24 32 / 80%);
   cursor: pointer;
+  /* The dive's button labels keep their 130 % size above that, and their
+     100 % size on the smallest phones (--wreck-chrome-factor, #169). */
+  font-size: calc(1rem * var(--wreck-chrome-factor, 1));
   font-weight: 900;
   /* A second finger here, with a thumb on the D-pad, is a press and not a
      pinch (#168), as on the dock's buttons. */
@@ -1642,7 +1645,7 @@ summary:focus-visible {
   color: #e9fbff;
   background: rgb(3 24 32 / 82%);
   cursor: pointer;
-  font-size: 1.25rem;
+  font-size: calc(1.25rem * var(--wreck-chrome-factor, 1));
   font-weight: 750;
   touch-action: none;
   /* A held button is a long press: no selection, no callout. */
@@ -2667,21 +2670,29 @@ summary:focus-visible {
       gap: calc(0.25 * var(--wreck-control-rem));
     }
 
-    /* On a rebreather the cylinder's row ("Rebreather loop", or its
-       bailout) and the O2 cylinder's ("⚠ 25 bar" when low, the sign as
-       wide as an emoji where the font lacks it) are the widest: they share
-       the first column, the dive time taking the cylinder's place in the
-       second. */
+    /* On a rebreather the rows are placed densely. While the loop is
+       breathed its row ("Rebreather loop") and the O2 cylinder's ("⚠ 25
+       bar" when low, the sign as wide as an emoji where the font lacks it)
+       are the widest: they share the first column, the dive time taking
+       the loop's place in the second. After a bailout the cylinder's row
+       ("Bailout · diluent cylinder") fits neither column, and takes both,
+       the next row filling the dive time's neighbour: still seven rows.
+       Sized to it, the first column left the ascent rate 90 px, out of the
+       panel and under Learn. */
     .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) {
       grid-auto-flow: dense;
     }
 
-    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) > [data-hud-metric="time"] {
+    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="cylinder"][data-loop]) > [data-hud-metric="time"] {
       grid-column: 2;
     }
 
-    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) > [data-hud-metric="cylinder"] {
+    .wreck-shell[data-larger-text] .wreck-hud > [data-hud-metric="cylinder"][data-loop] {
       grid-column: 1;
+    }
+
+    .wreck-shell[data-larger-text] .wreck-hud:has(> [data-hud-metric="oxygenCylinder"]:not([hidden])) > [data-hud-metric="cylinder"]:not([data-loop]) {
+      grid-column: 1 / -1;
     }
 
     .wreck-shell[data-larger-text] .wreck-hud dt {

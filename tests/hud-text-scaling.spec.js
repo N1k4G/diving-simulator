@@ -22,7 +22,8 @@ const { descendTo } = require('./helpers/start-dive.cjs');
 // rules in docs/decisions.md quotes them from the Linux runner.
 //
 // The whole matrix runs in Chromium; Firefox and WebKit run a rebreather
-// with its O2 cylinder low, the tallest HUD, at 130 % and 200 %.
+// with its O2 cylinder low, the tallest HUD, at 130 % and 200 %, and one
+// bailed out at 130 %.
 
 const SAVE_KEY = 'diving-simulator.save-game';
 
@@ -50,12 +51,18 @@ const widerFonts = (page) =>
     content: ':root, body, .wreck-shell { font-family: Verdana, "DejaVu Sans", sans-serif !important; } .wreck-hud dd { font-family: "Lucida Console", "DejaVu Sans Mono", monospace !important; }',
   });
 
-/** The dive states: open circuit, four cylinders, a rebreather, and one whose O2 cylinder is low (a danger row and a warning). */
+/**
+ * The dive states: open circuit, four cylinders, a rebreather, one whose O2
+ * cylinder is low (a danger row and a warning), and one bailed out to its
+ * diluent (B, pressed once the dive is resumed: the cylinder's row reads
+ * "Bailout · diluent cylinder", the O2 cylinder's row still shows).
+ */
 const DIVES = {
   rec: { mode: 'rec', cylinders: 1 },
   tec: { mode: 'tec', cylinders: 4 },
   ccr: { mode: 'ccr' },
   ccrO2: { mode: 'ccr', edit: (state) => { state.ccr.oxygenCylinderPressureBar = 25; } },
+  ccrBail: { mode: 'ccr', keys: ['b'] },
 };
 
 const saves = new Map();
@@ -119,6 +126,7 @@ async function openDive(browser, { locale, touch, zoom, dive, deviceScaleFactor 
   await page.locator('[data-renderer=pixi] canvas').waitFor();
   await widerFonts(page);
   await page.evaluate(() => window.__stepFrames(10));
+  for (const key of dive.keys ?? []) await press(page, key);
   return { context, page };
 }
 
@@ -197,9 +205,11 @@ async function settle(page) {
  * of (diagnostic.css, #258, #271) is not drawn and not asked for. `rule8`:
  * every control a 44 px target 8 px from every other, from the HUD panel and
  * from the status chip; the chip and the name clear of the HUD panel (it is
- * no control: #358). `fonts`: the HUD's font sizes, by element.
+ * no control: #358). `fonts`: the HUD's font sizes, by element, and the
+ * dive's controls' labels', by control. `labels`: each control's label size
+ * and its size at 100 % (`controlLabels`, below).
  */
-function inspectHud() {
+function inspectHud(controlLabels) {
   const readouts = [];
   const rule8 = [];
   const margins = { readout: Infinity, controls: Infinity, chipToHud: Infinity };
@@ -335,7 +345,16 @@ function inspectHud() {
     const key = row ? `${row.dataset.hudMetric} ${element.tagName}` : `${element.className || element.tagName}`;
     if (!(key in fonts)) fonts[key] = Number.parseFloat(getComputedStyle(element).fontSize);
   }
-  return { readouts, rule8, margins, fonts };
+  const labels = [];
+  for (const [selector, rem] of Object.entries(controlLabels)) {
+    for (const element of document.querySelectorAll(`.wreck-shell ${selector}`)) {
+      if (!drawn(element)) continue;
+      const size = Number.parseFloat(getComputedStyle(element).fontSize);
+      fonts[`${nameOf(element)} label`] = size;
+      labels.push({ name: nameOf(element), size, at100: rem * 16 });
+    }
+  }
+  return { readouts, rule8, margins, fonts, labels };
 }
 
 const PHONES = [
@@ -360,22 +379,42 @@ const SMALL_PHONES = [
  * least to 115 % (owner, 2026-12-09).
  */
 const WARNING_AT_100 = 0.8 * 16;
+/**
+ * The dive's controls, by their labels' sizes at 100 % in rem
+ * (src/app/diagnostic.css): the D-pad, the torch and fast-forward, the
+ * topbar's round buttons and Learn, the cylinder and setpoint buttons. Their
+ * labels grow with the text to 130 % and keep that size above it; on the
+ * smallest phones, upright or held sideways (HELD), they keep their 100 %
+ * size (owner, 2026-12-09).
+ */
+const CONTROL_LABELS = {
+  '.wreck-controls button': 1.25,
+  '.audio-control': 1,
+  '.gas-info-control': 1,
+  '.instructor-control': 1,
+  '.help-control': 1,
+  '.wreck-tank': 1.05,
+  '.wreck-ccr button': 0.95,
+};
+/** Where the dive's control labels keep their 100 % size under larger text. */
+const HELD = new Set([...SMALL_PHONES.map((size) => size.name), '568x320']);
 const DESKTOP = [{ name: '1280x720', width: 1280, height: 720 }];
 const PANELS = ['plain', 'gas page', 'instructor panel'];
 
 /** Every size and panel of one dive at one zoom: what is wrong, the least margins, and the HUD's font sizes by size and panel. */
-async function survey(browser, { locale, touch, zoom, dive, small = false }) {
+async function survey(browser, { locale, touch, zoom, dive, small = false, upright = true }) {
   const { context, page } = await openDive(browser, { locale, touch, zoom, dive });
   const found = { readouts: [], rule8: [], fonts: {} };
   const margins = { readout: Infinity, controls: Infinity, chipToHud: Infinity };
   try {
-    for (const size of touch ? [...PHONES, ...(small ? SMALL_PHONES : [])] : DESKTOP) {
+    const phones = [...PHONES, ...(small ? SMALL_PHONES : [])].filter((size) => upright || size.width > size.height);
+    for (const size of touch ? phones : DESKTOP) {
       await stage(page, size);
       for (const panel of PANELS) {
         if (panel !== 'plain' && !(await setPanel(page, panel, true))) continue;
         const at = `${size.name}, ${panel}`;
         await settle(page);
-        const result = await page.evaluate(inspectHud);
+        const result = await page.evaluate(inspectHud, CONTROL_LABELS);
         found.readouts.push(...result.readouts.map((p) => `${at}: ${p}`));
         found.rule8.push(...result.rule8.map((p) => `${at}: ${p}`));
         for (const key of ['readout', 'controls', 'chipToHud']) {
@@ -388,6 +427,11 @@ async function survey(browser, { locale, touch, zoom, dive, small = false }) {
         const warning = result.fonts['wreck-warning'];
         if (SMALL_PHONES.includes(size) && warning !== undefined && zoom.scale > 1 && warning < WARNING_AT_100 * Math.min(zoom.scale, 1.15) - 0.05) {
           found.readouts.push(`${at}: the warning is ${warning} px, under ${Math.round(Math.min(zoom.scale, 1.15) * 100)} % of its ${WARNING_AT_100} px`);
+        }
+        if (zoom.scale > 1 && HELD.has(size.name)) {
+          for (const { name, size: px, at100 } of result.labels) {
+            if (Math.abs(px - at100) > 0.05) found.rule8.push(`${at}: ${name}'s label is ${px} px, not its ${at100} px at 100 %`);
+          }
         }
         if (panel !== 'plain') await setPanel(page, panel, false);
       }
@@ -411,29 +455,34 @@ const text = (scale) => ({ model: 'text', scale });
 const root = (scale) => ({ model: 'root', scale });
 
 /**
- * Up to 130 %: the readouts whole and uncovered and rule 8. In Chromium every
+ * Up to 130 %: the readouts whole and uncovered and rule 8, the dive's
+ * control labels at their 100 % size where they are held. In Chromium every
  * dive on the phones in English at 100, 115 and 130 % text and 130 % root,
  * the rebreathers also on the smallest phones upright, the desktop for four
  * cylinders and the low O2 cylinder, and German for the latter (the HUD's
  * labels are English, #232; the topbar's are not); in Firefox and WebKit the
- * low O2 cylinder on the phones.
+ * low O2 cylinder and the bailout on the phones. The bailout at 130 % root
+ * is looked at held sideways only: upright, at 360x640 and 340x640, its HUD
+ * runs under the D-pad, on main as here (deferred to #367).
  */
 const UP_TO_130 = [
-  ...['rec', 'tec', 'ccr', 'ccrO2'].flatMap((dive) => {
+  ...['rec', 'tec', 'ccr', 'ccrO2', 'ccrBail'].flatMap((dive) => {
     const rebreather = dive.startsWith('ccr');
-    return [text(1), text(1.15), text(1.3), root(1.3)]
-      .map((zoom) => ({ locale: 'en-GB', touch: true, dive, zoom, small: rebreather, everyEngine: dive === 'ccrO2' && zoom.scale === 1.3 }));
+    const everyEngine = dive === 'ccrO2' || dive === 'ccrBail';
+    return [text(1), text(1.15), text(1.3), root(1.3)].map((zoom) => ({
+      locale: 'en-GB', touch: true, dive, zoom, small: rebreather, upright: !(dive === 'ccrBail' && zoom.model === 'root'), everyEngine: everyEngine && zoom.scale === 1.3,
+    }));
   }),
   ...['tec', 'ccrO2'].flatMap((dive) => [text(1.3), root(1.3)].map((zoom) => ({ locale: 'en-GB', touch: false, dive, zoom }))),
   ...[text(1.3), root(1.3)].map((zoom) => ({ locale: 'de-DE', touch: true, dive: 'ccrO2', zoom, small: true })),
 ];
 
-for (const { locale, touch, dive, zoom, small, everyEngine } of UP_TO_130) {
-  const label = `${dive}, ${locale}, ${touch ? 'phones' : 'desktop'}, ${zoomName(zoom)}`;
+for (const { locale, touch, dive, zoom, small, upright = true, everyEngine } of UP_TO_130) {
+  const label = `${dive}, ${locale}, ${touch ? (upright ? 'phones' : 'phones held sideways') : 'desktop'}, ${zoomName(zoom)}`;
   test(`up to 130 %: the HUD's readouts are whole and uncovered, and the controls 8 px apart (${label})`, async ({ browser, browserName }) => {
     test.skip(!everyEngine && browserName !== 'chromium', 'the full matrix runs in Chromium');
     test.setTimeout(120_000);
-    const found = await survey(browser, { locale, touch, zoom, dive: DIVES[dive], small });
+    const found = await survey(browser, { locale, touch, zoom, dive: DIVES[dive], small, upright });
     logMargins(label, found.margins);
     expect(found.readouts, found.readouts.join('\n')).toEqual([]);
     expect(found.rule8, found.rule8.join('\n')).toEqual([]);
@@ -444,13 +493,14 @@ for (const { locale, touch, dive, zoom, small, everyEngine } of UP_TO_130) {
  * Above 130 %: the HUD's font sizes are those it has at 130 % (within
  * 0.5 px), and the readouts stay whole and uncovered, in both models; in the
  * text model, Android's, rule 8 holds too (the dive's buttons' labels are
- * held at 130 % with the HUD). In Chromium four cylinders and the low O2
- * cylinder on the phones, the latter also on the smallest and on the
- * desktop; in Firefox and WebKit the low O2 cylinder on the phones in the
- * text model.
+ * held at 130 % with the HUD; their sizes are among the fonts compared). In
+ * Chromium four cylinders, the bailout and the low O2 cylinder on the
+ * phones, the latter two also on the smallest and the last on the desktop;
+ * in Firefox and WebKit the low O2 cylinder on the phones in the text model.
  */
 const ABOVE_130 = [
   { dive: 'ccrO2', touch: true, model: 'text', scales: [1.5, 2], small: true, everyEngine: true },
+  { dive: 'ccrBail', touch: true, model: 'text', scales: [2], small: true },
   { dive: 'ccrO2', touch: true, model: 'root', scales: [1.5, 2], small: true },
   { dive: 'tec', touch: true, model: 'text', scales: [2] },
   { dive: 'ccrO2', touch: false, model: 'text', scales: [2] },
