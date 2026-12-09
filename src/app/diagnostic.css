@@ -1787,11 +1787,12 @@ summary:focus-visible {
    them: at 130 % the name, eyebrow and chip, each on two lines at 320 px,
    moved the side 46 px down, and the setpoint buttons, three rows high,
    stood over Learn and the HUD panel at 320x568, 340x640 and 375x553
-   (#169). There, under larger text, the topbar's text, the warning's and
-   the labels of the dive's buttons keep their size at 100 %
-   (--wreck-text-hold, 1 over the text's scale, hud-text-scale.ts), the
-   setpoint buttons' padding is narrower so that two stand in a row, and
-   the HUD alone grows, to 130 %, its padding closed up. */
+   (#169). There, under larger text, the topbar's text and the labels of
+   the dive's buttons keep their size at 100 % (--wreck-text-hold, 1 over
+   the text's scale, hud-text-scale.ts; owner, 2026-12-09), the setpoint
+   buttons' padding is narrower so that two stand in a row, and the HUD
+   grows, to 130 %, its padding closed up, and the warning with it as far
+   as the room allows (below). */
 @media (width < 360px) and (orientation: portrait), (height <= 600px) and (orientation: portrait) {
   .wreck-shell {
     --wreck-chrome-factor: var(--wreck-text-hold, 1);
@@ -1803,17 +1804,36 @@ summary:focus-visible {
 
   /* And the panel's padding above and below closes up: on the Linux fonts
      Firefox and WebKit draw a rebreather's rows a little taller, and at
-     320x568 and 375x553 Learn stood 4 and 6 px from the setpoint buttons. */
+     320x568 and 375x553 Learn stood 4 and 6 px from the setpoint buttons,
+     and 7 px at 320x568 once the warning grew to 115 % with them. */
   .wreck-shell[data-larger-text] .wreck-hud {
-    padding-block: calc(0.4 * var(--wreck-control-rem));
+    padding-block: calc(0.3 * var(--wreck-control-rem));
   }
 
-  /* A warning's bar stands over the HUD's top, so its height moves the side
-     down too: at 130 % a low O2 cylinder's warning took Learn 8 px under
-     the setpoint buttons at 320x568. Its words are announced at any size
-     (the alert region). */
+  /* The warning is the dive computer's (#232) and grows with the HUD, to
+     --wreck-warning-reach, its lines and its bottom padding closed up. Its bar stands over the
+     HUD's top, so its height moves the side down too: below 360 px wide
+     and up to 600 px tall it reaches 115 %, since at 120 % a low O2
+     cylinder's warning took Learn within 8 px of the setpoint buttons at
+     320x568 and 340x568. Its words are announced at any size (the alert
+     region). */
+  .wreck-shell {
+    --wreck-warning-reach: 1.3;
+  }
+
   .wreck-warning {
-    font-size: calc(0.8rem * var(--wreck-text-hold, 1));
+    font-size: calc(0.8rem * min(1, var(--wreck-warning-reach) * var(--wreck-text-hold, 1)));
+  }
+
+  .wreck-shell[data-larger-text] .wreck-warning {
+    padding-bottom: calc(0.25 * var(--wreck-control-rem));
+    line-height: 1.1;
+  }
+
+  @media (width < 360px) and (height <= 600px) {
+    .wreck-shell {
+      --wreck-warning-reach: 1.15;
+    }
   }
 }
 
@@ -2833,14 +2853,6 @@ summary:focus-visible {
     line-height: 1.2;
     text-align: left;
     transform: none;
-  }
-
-  /* At 568x320 the warning's text keeps its size at 100 % under larger
-     text, as the topbar's does (above, #169). */
-  @media (height <= 340px) {
-    .wreck-warning {
-      font-size: calc(0.8rem * var(--wreck-text-hold, 1));
-    }
   }
 
   .wreck-warning::before {

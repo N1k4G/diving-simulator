@@ -96,11 +96,12 @@ async function saveFor(browser, { mode, cylinders = 1, edit = () => {} }) {
 }
 
 /** The dive resumed in a context of its own, the text scaled before the page loads. */
-async function openDive(browser, { locale, touch, zoom, dive }) {
+async function openDive(browser, { locale, touch, zoom, dive, deviceScaleFactor = 1 }) {
   const save = await saveFor(browser, dive);
   const context = await browser.newContext({
     locale,
     viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 720 },
+    deviceScaleFactor,
     hasTouch: touch,
     isMobile: touch,
   });
@@ -350,7 +351,15 @@ const PHONES = [
 const SMALL_PHONES = [
   { name: '320x568', width: 320, height: 568 },
   { name: '340x640', width: 340, height: 640 },
+  { name: '375x553', width: 375, height: 553 },
 ];
+/**
+ * The warning's font size at 100 % (0.8rem, src/app/diagnostic.css). On the
+ * smallest phones upright the topbar's text and the button labels keep it
+ * under larger text, but the warning, the dive computer's (#232), grows at
+ * least to 115 % (owner, 2026-12-09).
+ */
+const WARNING_AT_100 = 0.8 * 16;
 const DESKTOP = [{ name: '1280x720', width: 1280, height: 720 }];
 const PANELS = ['plain', 'gas page', 'instructor panel'];
 
@@ -376,6 +385,10 @@ async function survey(browser, { locale, touch, zoom, dive, small = false }) {
           }
         }
         for (const [key, value] of Object.entries(result.fonts)) found.fonts[`${at}, ${key}`] = value;
+        const warning = result.fonts['wreck-warning'];
+        if (SMALL_PHONES.includes(size) && warning !== undefined && zoom.scale > 1 && warning < WARNING_AT_100 * Math.min(zoom.scale, 1.15) - 0.05) {
+          found.readouts.push(`${at}: the warning is ${warning} px, under ${Math.round(Math.min(zoom.scale, 1.15) * 100)} % of its ${WARNING_AT_100} px`);
+        }
         if (panel !== 'plain') await setPanel(page, panel, false);
       }
     }
@@ -468,3 +481,49 @@ for (const { dive, touch, model, scales, small = false, everyEngine } of ABOVE_1
     expect(problems, problems.join('\n')).toEqual([]);
   });
 }
+
+/**
+ * A browser's page zoom is not text scaling (owner, 2026-12-09): the web
+ * build reaches 200 % through it, so it must not set off the cap. Zoom
+ * scales CSS px, the root font size, the probe and the canvas alike: at
+ * 200 % a 1280x720 window lays the page out in a 640x360 CSS viewport at
+ * twice the device pixels, which is what this case opens. The probe reads
+ * 1 there, no factor is written, and every HUD font size is the one it has
+ * at 100 % in a 640x360 viewport.
+ */
+test('page zoom does not set off the cap: 200 % of 1280x720 draws the HUD as 100 % does at 640x360', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const zoomedOut = { width: 640, height: 360 };
+  const look = async (deviceScaleFactor) => {
+    const { context, page } = await openDive(browser, { locale: 'en-GB', touch: false, zoom: text(1), dive: DIVES.ccrO2, deviceScaleFactor });
+    try {
+      await stage(page, zoomedOut);
+      await settle(page);
+      return await page.evaluate(() => {
+        const shell = document.querySelector('.wreck-shell');
+        const style = getComputedStyle(shell);
+        const fonts = {};
+        for (const element of document.querySelectorAll('.wreck-hud dt, .wreck-hud dd, .wreck-warning, .wreck-title, .status-chip')) {
+          if (element.getClientRects().length === 0) continue;
+          const row = element.closest('[data-hud-metric]');
+          fonts[row ? `${row.dataset.hudMetric} ${element.tagName}` : element.className] = getComputedStyle(element).fontSize;
+        }
+        return {
+          ratio: window.devicePixelRatio,
+          factors: ['--hud-font-factor', '--hud-width-factor', '--wreck-text-hold'].map((name) => style.getPropertyValue(name).trim()).join(''),
+          largerText: shell.hasAttribute('data-larger-text'),
+          fonts,
+        };
+      });
+    } finally {
+      await context.close();
+    }
+  };
+  const plain = await look(1);
+  const zoomed = await look(2);
+  expect(zoomed.ratio).toBe(2);
+  expect(zoomed.factors).toBe('');
+  expect(zoomed.largerText).toBe(false);
+  expect(Object.keys(plain.fonts).length).toBeGreaterThan(4);
+  expect(zoomed.fonts).toEqual(plain.fonts);
+});
