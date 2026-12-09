@@ -86,7 +86,7 @@ summary:focus-visible {
 .wreck-eyebrow {
   margin: 0 0 0.5rem;
   color: #83d9e7;
-  font-size: calc(0.72rem * var(--hud-font-factor, 1));
+  font-size: calc(0.72rem * var(--wreck-chrome-factor, 1));
   font-weight: 800;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -712,6 +712,12 @@ summary:focus-visible {
      topbar's buttons narrowed the name's column until the title wrapped. */
   --wreck-control-rem: min(1rem, 16px);
 
+  /* The dive screen's own text around the HUD: the topbar's name and
+     chips, the keys' line, and the labels of the cylinder and setpoint
+     buttons. It is held at 130 % with the HUD (--hud-font-factor), and on
+     the smallest phones upright, under larger text, at 100 % (below). */
+  --wreck-chrome-factor: var(--hud-font-factor, 1);
+
   position: relative;
   display: grid;
   width: min(100%, 96rem);
@@ -757,7 +763,7 @@ summary:focus-visible {
 
 .wreck-title {
   margin: 0;
-  font-size: clamp(1.35rem * var(--hud-font-factor, 1), 3vw, 2rem * var(--hud-font-factor, 1));
+  font-size: clamp(1.35rem * var(--wreck-chrome-factor, 1), 3vw, 2rem * var(--wreck-chrome-factor, 1));
 }
 
 .status-chip {
@@ -767,7 +773,7 @@ summary:focus-visible {
   border-radius: 999px;
   color: #74efbc;
   background: rgb(3 24 32 / 80%);
-  font-size: calc(0.78rem * var(--hud-font-factor, 1));
+  font-size: calc(0.78rem * var(--wreck-chrome-factor, 1));
   font-weight: 800;
 }
 
@@ -1222,7 +1228,7 @@ summary:focus-visible {
   }
 
   .wreck-topbar .wreck-title {
-    font-size: calc(1rem * var(--hud-font-factor, 1));
+    font-size: calc(1rem * var(--wreck-chrome-factor, 1));
   }
 
   /* The column is 136 px and the chip's words 117 px on win32's fonts and
@@ -1230,7 +1236,7 @@ summary:focus-visible {
      it 8 px from the first button on both. */
   .status-chip {
     padding-inline: 0.3rem;
-    font-size: calc(0.68rem * var(--hud-font-factor, 1));
+    font-size: calc(0.68rem * var(--wreck-chrome-factor, 1));
   }
 }
 
@@ -1326,7 +1332,7 @@ summary:focus-visible {
   border-radius: 999px;
   color: #f6db72;
   background: rgb(3 24 32 / 80%);
-  font-size: calc(0.78rem * var(--hud-font-factor, 1));
+  font-size: calc(0.78rem * var(--wreck-chrome-factor, 1));
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1359,7 +1365,7 @@ summary:focus-visible {
     right: 0.5rem;
     padding: 0.1rem 0.4rem;
     background: rgb(3 24 32);
-    font-size: calc(0.72rem * var(--hud-font-factor, 1));
+    font-size: calc(0.72rem * var(--wreck-chrome-factor, 1));
     line-height: 1.2;
   }
 
@@ -1549,7 +1555,7 @@ summary:focus-visible {
   color: #e9fbff;
   background: rgb(3 24 32 / 82%);
   cursor: pointer;
-  font-size: 1.05rem;
+  font-size: calc(1.05rem * var(--wreck-chrome-factor, 1));
   font-variant-numeric: tabular-nums;
   touch-action: none;
 }
@@ -1597,7 +1603,7 @@ summary:focus-visible {
   color: #e9fbff;
   background: rgb(3 24 32 / 82%);
   cursor: pointer;
-  font-size: 0.95rem;
+  font-size: calc(0.95rem * var(--wreck-chrome-factor, 1));
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   touch-action: none;
@@ -1695,7 +1701,7 @@ summary:focus-visible {
   max-width: 26rem;
   margin: 0;
   color: #9dc8cf;
-  font-size: calc(0.76rem * var(--hud-font-factor, 1));
+  font-size: calc(0.76rem * var(--wreck-chrome-factor, 1));
 }
 
 @media (width <= 720px) {
@@ -1772,6 +1778,42 @@ summary:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--hud-rem);
     width: 100%;
+  }
+}
+
+/* On a phone upright narrower than 360 px or up to 600 px tall, a
+   rebreather's HUD, Learn under it and the setpoint buttons take the whole
+   height at 100 % (#258, #271), and larger text has no room to take from
+   them: at 130 % the name, eyebrow and chip, each on two lines at 320 px,
+   moved the side 46 px down, and the setpoint buttons, three rows high,
+   stood over Learn and the HUD panel at 320x568, 340x640 and 375x553
+   (#169). There, under larger text, the topbar's text, the warning's and
+   the labels of the dive's buttons keep their size at 100 %
+   (--wreck-text-hold, 1 over the text's scale, hud-text-scale.ts), the
+   setpoint buttons' padding is narrower so that two stand in a row, and
+   the HUD alone grows, to 130 %, its padding closed up. */
+@media (width < 360px) and (orientation: portrait), (height <= 600px) and (orientation: portrait) {
+  .wreck-shell {
+    --wreck-chrome-factor: var(--wreck-text-hold, 1);
+  }
+
+  .wreck-shell[data-larger-text] .wreck-ccr button {
+    padding-inline: calc(0.25 * var(--wreck-control-rem));
+  }
+
+  /* And the panel's padding above and below closes up: on the Linux fonts
+     Firefox and WebKit draw a rebreather's rows a little taller, and at
+     320x568 and 375x553 Learn stood 4 and 6 px from the setpoint buttons. */
+  .wreck-shell[data-larger-text] .wreck-hud {
+    padding-block: calc(0.4 * var(--wreck-control-rem));
+  }
+
+  /* A warning's bar stands over the HUD's top, so its height moves the side
+     down too: at 130 % a low O2 cylinder's warning took Learn 8 px under
+     the setpoint buttons at 320x568. Its words are announced at any size
+     (the alert region). */
+  .wreck-warning {
+    font-size: calc(0.8rem * var(--wreck-text-hold, 1));
   }
 }
 
@@ -2411,12 +2453,12 @@ summary:focus-visible {
 
   .wreck-eyebrow {
     margin: 0;
-    font-size: calc(0.65rem * var(--hud-font-factor, 1));
+    font-size: calc(0.65rem * var(--wreck-chrome-factor, 1));
     letter-spacing: 0.1em;
   }
 
   .wreck-title {
-    font-size: calc(1.15rem * var(--hud-font-factor, 1));
+    font-size: calc(1.15rem * var(--wreck-chrome-factor, 1));
     line-height: 1.2;
   }
 

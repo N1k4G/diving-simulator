@@ -30,6 +30,8 @@ const SAVE_KEY = 'diving-simulator.save-game';
 const PIN_FRAMES = () => {
   let now = 0;
   let queue = [];
+  // The browser's own frames, on which ResizeObservers report (settle, below).
+  window.__realFrame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (callback) => queue.push(callback);
   window.cancelAnimationFrame = () => {};
   window.performance.now = () => now;
@@ -157,7 +159,8 @@ async function setPanel(page, which, open) {
 /**
  * Waits until the shell's trackers have written what the last change asks
  * (their ResizeObservers run on the browser's own frames, not the stepped
- * ones): the shell's properties and the side's boxes the same over 50 ms.
+ * ones): the shell's properties and the side's boxes the same over two of
+ * the browser's frames and 50 ms, three times running.
  */
 async function settle(page) {
   await page.evaluate(async () => {
@@ -168,11 +171,15 @@ async function settle(page) {
         return element === null ? null : element.getBoundingClientRect().toJSON();
       }),
     ]);
+    const frame = () => new Promise((resolve) => window.__realFrame(resolve));
     let last = snapshot();
-    for (let i = 0; i < 40; i += 1) {
+    let same = 0;
+    for (let i = 0; i < 60 && same < 3; i += 1) {
+      await frame();
+      await frame();
       await new Promise((resolve) => setTimeout(resolve, 50));
       const now = snapshot();
-      if (now === last) return;
+      same = now === last ? same + 1 : 0;
       last = now;
     }
   });
@@ -260,7 +267,11 @@ function inspectHud() {
           }
           for (const cover of covers) {
             for (const c of cover.rects) {
-              margins.readout = Math.min(margins.readout, apart(r, c));
+              const gap = apart(r, c);
+              if (gap < margins.readout) {
+                margins.readout = gap;
+                margins.readoutTo = `${metric} ${what} to ${cover.name}`;
+              }
               if (meet(r, c)) readouts.push(`${metric} ${what} meets ${cover.name}`);
             }
           }
@@ -286,8 +297,14 @@ function inspectHud() {
   items.push({ name: 'hud', element: hud, r: hudBox, control: false });
   const chip = document.querySelector('.status-chip');
   if (drawn(chip)) items.push({ name: 'chip', element: chip, r: chip.getBoundingClientRect(), control: false });
-  for (const { name, r, control } of items) {
-    if (control && (r.width < 43.5 || r.height < 43.5)) rule8.push(`${name} is ${Math.round(r.width)}x${Math.round(r.height)}`);
+  for (const { name, element, r, control } of items) {
+    if (!control) continue;
+    if (r.width < 43.5 || r.height < 43.5) rule8.push(`${name} is ${Math.round(r.width)}x${Math.round(r.height)}`);
+    // A tap at its centre reaches it, not a control drawn over it.
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (hit !== null && !element.contains(hit) && hit.closest('button') !== null) {
+      rule8.push(`a tap on ${name} reaches ${nameOf(hit.closest('button'))}`);
+    }
   }
   for (let i = 0; i < items.length; i += 1) {
     for (let j = i + 1; j < items.length; j += 1) {
@@ -326,16 +343,21 @@ const PHONES = [
   { name: '844x390', width: 844, height: 390 },
   { name: '667x375', width: 667, height: 375 },
 ];
+/** The smallest phones upright, where a rebreather's HUD, Learn and the setpoint buttons take the whole height. */
+const SMALL_PHONES = [
+  { name: '320x568', width: 320, height: 568 },
+  { name: '340x640', width: 340, height: 640 },
+];
 const DESKTOP = [{ name: '1280x720', width: 1280, height: 720 }];
 const PANELS = ['plain', 'gas page', 'instructor panel'];
 
 /** Every size and panel of one dive at one zoom: what is wrong, the least margins, and the HUD's font sizes by size and panel. */
-async function survey(browser, { locale, touch, zoom, dive }) {
+async function survey(browser, { locale, touch, zoom, dive, small = false }) {
   const { context, page } = await openDive(browser, { locale, touch, zoom, dive });
   const found = { readouts: [], rule8: [], fonts: {} };
   const margins = { readout: Infinity, controls: Infinity, chipToHud: Infinity };
   try {
-    for (const size of touch ? PHONES : DESKTOP) {
+    for (const size of touch ? [...PHONES, ...(small ? SMALL_PHONES : [])] : DESKTOP) {
       await stage(page, size);
       for (const panel of PANELS) {
         if (panel !== 'plain' && !(await setPanel(page, panel, true))) continue;
@@ -344,7 +366,12 @@ async function survey(browser, { locale, touch, zoom, dive }) {
         const result = await page.evaluate(inspectHud);
         found.readouts.push(...result.readouts.map((p) => `${at}: ${p}`));
         found.rule8.push(...result.rule8.map((p) => `${at}: ${p}`));
-        for (const [key, value] of Object.entries(result.margins)) margins[key] = Math.min(margins[key], value);
+        for (const key of ['readout', 'controls', 'chipToHud']) {
+          if (result.margins[key] < margins[key]) {
+            margins[key] = result.margins[key];
+            if (key === 'readout') margins.readoutTo = `${at}, ${result.margins.readoutTo}`;
+          }
+        }
         for (const [key, value] of Object.entries(result.fonts)) found.fonts[`${at}, ${key}`] = value;
         if (panel !== 'plain') await setPanel(page, panel, false);
       }
@@ -358,7 +385,7 @@ async function survey(browser, { locale, touch, zoom, dive }) {
 /** The least margins, noted on the test and printed (CI's are the Linux runner's, docs/decisions.md rule 8). */
 function logMargins(label, margins) {
   const px = (value) => (Number.isFinite(value) ? `${value.toFixed(1)} px` : '-');
-  const line = `readout to the nearest control, chip, name or panel ${px(margins.readout)}; control to control, HUD or chip ${px(margins.controls)}; chip to HUD ${px(margins.chipToHud)}`;
+  const line = `readout to the nearest control, chip, name, warning, keys line or panel ${px(margins.readout)} (${margins.readoutTo ?? '-'}); control to control, HUD or chip ${px(margins.controls)}; chip to HUD ${px(margins.chipToHud)}`;
   test.info().annotations.push({ type: `#169 margins ${label}`, description: line });
   console.log(`#169 margins [${test.info().project.name}] ${label}: ${line}`);
 }
@@ -370,23 +397,27 @@ const root = (scale) => ({ model: 'root', scale });
 /**
  * Up to 130 %: the readouts whole and uncovered and rule 8. In Chromium every
  * dive on the phones in English at 115 and 130 % text and 130 % root, the
- * desktop for four cylinders and the low O2 cylinder, and German for the
- * latter (the HUD's labels are English, #232; the topbar's are not); in
- * Firefox and WebKit the low O2 cylinder on the phones.
+ * rebreathers also on the smallest phones and at 100 %, the desktop for four
+ * cylinders and the low O2 cylinder, and German for the latter (the HUD's
+ * labels are English, #232; the topbar's are not); in Firefox and WebKit the
+ * low O2 cylinder on the phones.
  */
 const UP_TO_130 = [
-  ...['rec', 'tec', 'ccr', 'ccrO2'].flatMap((dive) => [text(1.15), text(1.3), root(1.3)]
-    .map((zoom) => ({ locale: 'en-GB', touch: true, dive, zoom, everyEngine: dive === 'ccrO2' && zoom.scale === 1.3 }))),
+  ...['rec', 'tec', 'ccr', 'ccrO2'].flatMap((dive) => {
+    const rebreather = dive.startsWith('ccr');
+    return [...(rebreather ? [text(1)] : []), text(1.15), text(1.3), root(1.3)]
+      .map((zoom) => ({ locale: 'en-GB', touch: true, dive, zoom, small: rebreather, everyEngine: dive === 'ccrO2' && zoom.scale === 1.3 }));
+  }),
   ...['tec', 'ccrO2'].flatMap((dive) => [text(1.3), root(1.3)].map((zoom) => ({ locale: 'en-GB', touch: false, dive, zoom }))),
-  ...[text(1.3), root(1.3)].map((zoom) => ({ locale: 'de-DE', touch: true, dive: 'ccrO2', zoom })),
+  ...[text(1.3), root(1.3)].map((zoom) => ({ locale: 'de-DE', touch: true, dive: 'ccrO2', zoom, small: true })),
 ];
 
-for (const { locale, touch, dive, zoom, everyEngine } of UP_TO_130) {
+for (const { locale, touch, dive, zoom, small, everyEngine } of UP_TO_130) {
   const label = `${dive}, ${locale}, ${touch ? 'phones' : 'desktop'}, ${zoomName(zoom)}`;
   test(`up to 130 %: the HUD's readouts are whole and uncovered, and the controls 8 px apart (${label})`, async ({ browser, browserName }) => {
     test.skip(!everyEngine && browserName !== 'chromium', 'the full matrix runs in Chromium');
     test.setTimeout(120_000);
-    const found = await survey(browser, { locale, touch, zoom, dive: DIVES[dive] });
+    const found = await survey(browser, { locale, touch, zoom, dive: DIVES[dive], small });
     logMargins(label, found.margins);
     expect(found.readouts, found.readouts.join('\n')).toEqual([]);
     expect(found.rule8, found.rule8.join('\n')).toEqual([]);
@@ -395,32 +426,35 @@ for (const { locale, touch, dive, zoom, everyEngine } of UP_TO_130) {
 
 /**
  * Above 130 %: the HUD's font sizes are those it has at 130 % (within
- * 0.5 px), and the readouts stay whole and uncovered, in both models. In
- * Chromium four cylinders and the low O2 cylinder on the phones and the
- * latter on the desktop; in Firefox and WebKit the low O2 cylinder on the
- * phones in the text model.
+ * 0.5 px), and the readouts stay whole and uncovered, in both models; in the
+ * text model, Android's, rule 8 holds too (the dive's buttons' labels are
+ * held at 130 % with the HUD). In Chromium four cylinders and the low O2
+ * cylinder on the phones, the latter also on the smallest and on the
+ * desktop; in Firefox and WebKit the low O2 cylinder on the phones in the
+ * text model.
  */
 const ABOVE_130 = [
-  { dive: 'ccrO2', touch: true, model: 'text', scales: [1.5, 2], everyEngine: true },
-  { dive: 'ccrO2', touch: true, model: 'root', scales: [1.5, 2] },
+  { dive: 'ccrO2', touch: true, model: 'text', scales: [1.5, 2], small: true, everyEngine: true },
+  { dive: 'ccrO2', touch: true, model: 'root', scales: [1.5, 2], small: true },
   { dive: 'tec', touch: true, model: 'text', scales: [2] },
   { dive: 'ccrO2', touch: false, model: 'text', scales: [2] },
   { dive: 'ccrO2', touch: false, model: 'root', scales: [2] },
 ];
 
-for (const { dive, touch, model, scales, everyEngine } of ABOVE_130) {
+for (const { dive, touch, model, scales, small = false, everyEngine } of ABOVE_130) {
   const label = `${dive}, ${touch ? 'phones' : 'desktop'}, ${model} model`;
   test(`above 130 %: the HUD keeps its size at 130 % and its readouts stay whole and uncovered (${label})`, async ({ browser, browserName }) => {
     test.skip(!everyEngine && browserName !== 'chromium', 'the full matrix runs in Chromium');
     test.setTimeout(150_000);
-    const at130 = await survey(browser, { locale: 'en-GB', touch, zoom: { model, scale: 1.3 }, dive: DIVES[dive] });
+    const at130 = await survey(browser, { locale: 'en-GB', touch, zoom: { model, scale: 1.3 }, dive: DIVES[dive], small });
     expect(Object.keys(at130.fonts).length).toBeGreaterThan(0);
     const problems = [];
     for (const scale of scales) {
       const zoom = { model, scale };
-      const found = await survey(browser, { locale: 'en-GB', touch, zoom, dive: DIVES[dive] });
+      const found = await survey(browser, { locale: 'en-GB', touch, zoom, dive: DIVES[dive], small });
       logMargins(`${label}, ${zoomName(zoom)}`, found.margins);
       problems.push(...found.readouts.map((p) => `${zoomName(zoom)}, ${p}`));
+      if (model === 'text') problems.push(...found.rule8.map((p) => `${zoomName(zoom)}, ${p}`));
       for (const [key, size] of Object.entries(found.fonts)) {
         const capped = at130.fonts[key];
         if (capped !== undefined && Math.abs(size - capped) > 0.5) {

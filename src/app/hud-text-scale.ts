@@ -124,11 +124,16 @@ export function trackHudTextScale(probe: HTMLElement, host: HTMLElement): () => 
     const factors = hudScaleFactors(textScale, rootScale > 0 ? rootScale : 1);
     setFactor(host, "--hud-font-factor", factors.font);
     setFactor(host, "--hud-width-factor", factors.width);
-    // Under larger text a short phone's rows close up (diagnostic.css).
+    // Under larger text a short phone's rows close up, and on the smallest
+    // phones the text around the HUD keeps its size at 100 % (diagnostic.css).
     if (textScale > 1 + SCALE_TOLERANCE) {
       host.style.setProperty("--hud-value-line-height", "1");
+      host.style.setProperty("--wreck-text-hold", (1 / textScale).toFixed(4));
+      host.dataset.largerText = "";
     } else {
       host.style.removeProperty("--hud-value-line-height");
+      host.style.removeProperty("--wreck-text-hold");
+      delete host.dataset.largerText;
     }
   };
   update();
