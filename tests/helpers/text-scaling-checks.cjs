@@ -130,7 +130,15 @@ function textOverlaps(screenSelector) {
     if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     const range = document.createRange();
     range.selectNodeContents(el);
-    lines.push({ el, rects: [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0) });
+    // A line's box, not its font's: a line height under the font's own (the
+    // headings' 1) leaves the ascent and descent above and below the line,
+    // where they lie over the next line's without any ink meeting.
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map((r) => {
+      const spill = Number.isFinite(lineHeight) && r.height > lineHeight ? (r.height - lineHeight) / 2 : 0;
+      return { left: r.left, right: r.right, top: r.top + spill, bottom: r.bottom - spill };
+    });
+    lines.push({ el, rects });
   }
   const name = (el) => `${el.tagName.toLowerCase()} "${(el.textContent || '').trim().slice(0, 24)}"`;
   const problems = [];

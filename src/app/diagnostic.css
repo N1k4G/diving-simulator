@@ -320,6 +320,15 @@ summary:focus-visible {
   gap: 0.5rem;
 }
 
+/* The label keeps its width and the value wraps beside it (#365): at 150 %
+   on a phone "25 Min., 30 Sek." left "Tauchzeit" too narrow, and the label
+   broke inside the word. Where the two fit on a line, as at 100 %, nothing
+   changes. */
+.result-stats dt {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 .result-stats dd {
   margin: 0;
   color: #e9fbff;
