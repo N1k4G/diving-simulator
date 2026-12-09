@@ -284,9 +284,15 @@ Left for a later slice or the device:
   each other, and a reachable primary action, in English and German, portrait
   390 x 844 and landscape 844 x 390 at 100 %, 130, 150 and 200 % in the text
   model and 130 and 200 % in the root model, and the 360 x 640 and 320 x 568
-  phones at 100 % and at 200 % in both models. The post-dive and game-over
-  screens and the help overlay are not under that test; they are to hold
-  100–150 % (#365). The dive HUD holds 100–130 % and keeps its size at 130 %
+  phones at 100 % and at 200 % in both models. The post-dive screen (its
+  debriefing, profile chart and violations list, open circuit and a
+  rebreather on bailout), the game-over screen, the help overlay (over the
+  debriefing and at a rebreather's surface) and the unavailable site's panel
+  hold 100–150 % (owner, 2026-12-08; #365): `tests/result-text-scaling.spec.js`
+  holds them to the same checks, in English and German, at 390 x 844 and
+  844 x 390 at 100, 130 and 150 % in the text model and 130 and 150 % in the
+  root model, and on the 360 x 640 and 320 x 568 phones at 150 % in both
+  models. The dive HUD holds 100–130 % and keeps its size at 130 %
   above that, as a device's display does (#169, owner, 2026-12-08, and its
   row under "Deliberate departures from the legacy client"). That is a stated
   exception to WCAG 1.4.4 (Resize Text, 200 %): the dive computer stands for

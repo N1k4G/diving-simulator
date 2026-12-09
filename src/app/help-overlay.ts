@@ -79,6 +79,17 @@ export function createHelpOverlay(options: Readonly<HelpOverlayOptions>): HelpOv
   let open = false;
   let returnFocus: HTMLElement | null = null;
 
+  // A word longer than its table column breaks only where the table would
+  // otherwise run out of the dialog sideways, as under large text on a phone
+  // (#365); where it fits, the table is laid out as it always was. Measured
+  // as it opens and as the window changes size while it is open.
+  const fitTable = () => {
+    delete dialog.dataset.tight;
+    if (dialog.scrollWidth > dialog.clientWidth) {
+      dialog.dataset.tight = "true";
+    }
+  };
+
   const close = (notify: boolean) => {
     if (!open) {
       return;
@@ -86,6 +97,7 @@ export function createHelpOverlay(options: Readonly<HelpOverlayOptions>): HelpOv
     open = false;
     window.removeEventListener("keydown", takeKey, true);
     window.removeEventListener("keyup", takeKey, true);
+    window.removeEventListener("resize", fitTable);
     dialog.close();
     if (notify) {
       options.onClose?.();
@@ -153,6 +165,8 @@ export function createHelpOverlay(options: Readonly<HelpOverlayOptions>): HelpOv
     window.addEventListener("keyup", takeKey, true);
     options.onOpen?.(context);
     dialog.showModal();
+    fitTable();
+    window.addEventListener("resize", fitTable);
     dialog.scrollTop = 0;
     closeButton.focus();
   };

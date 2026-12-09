@@ -320,6 +320,15 @@ summary:focus-visible {
   gap: 0.5rem;
 }
 
+/* The label keeps its width and the value wraps beside it (#365): at 150 %
+   on a phone "25 Min., 30 Sek." left "Tauchzeit" too narrow, and the label
+   broke inside the word. Where the two fit on a line, as at 100 %, nothing
+   changes. */
+.result-stats dt {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 .result-stats dd {
   margin: 0;
   color: #e9fbff;
@@ -3197,10 +3206,15 @@ summary:focus-visible {
   background: rgb(0 0 0 / 72%);
 }
 
+/* Close goes under the heading where the two do not fit side by side
+   (#365), as in German at 150 % on a 320 px phone. Where they fit, as at
+   100 %, nothing changes. */
 .help-header {
   position: sticky;
   top: 0;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
   padding: 1rem 0 0.75rem;
@@ -3246,6 +3260,18 @@ summary:focus-visible {
 .help-table tbody th {
   font-family: ui-monospace, monospace;
   white-space: nowrap;
+}
+
+/* Under large text on a phone (#365) the three columns' longest words, such
+   as German's "Gasinformationen" and "Bildschirm", are wider together than
+   the dialog, and the table ran out of it sideways. Where it would
+   (help-overlay.ts sets data-tight), a word longer than its column breaks,
+   hyphenated where the language allows. Where the table fits, as at 100 %,
+   nothing changes. */
+.help-overlay[data-tight] .help-table th,
+.help-overlay[data-tight] .help-table td {
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .help-hint {
