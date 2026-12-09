@@ -75,6 +75,7 @@ import {
   type LocalePreference,
 } from "./i18n/locale-preference";
 import { createLanguageSwitch } from "./language-switch";
+import { createHudScaleProbe, trackHudTextScale, trackSideFloor } from "./hud-text-scale";
 import { loadSafetyAcknowledgement } from "./safety-acknowledgement";
 import { isTurnBeepDue } from "./thirds-turn-beep";
 import {
@@ -1530,13 +1531,20 @@ function createWreckShell(locale: SupportedLocale): HudElements {
   const stopHud = trackHudHeight(hud, shell, persistence);
   const stopDock = trackDockHeight(dock, shell);
   const stopHint = trackHintBottom(onboardingHint, side, shell, [hud, persistence]);
+  // The HUD under large text (#169): held at its size at 130 %, and below
+  // the topbar's name and chip as they grow.
+  const scaleProbe = createHudScaleProbe();
+  const stopScale = trackHudTextScale(scaleProbe, shell);
+  const stopFloor = trackSideFloor(topbar, [identity, chips, gasInfo.toggle, help, mute], warning, hud, shell);
   const stopHudTracking = () => {
     stopHud();
     stopDock();
     stopHint();
+    stopScale();
+    stopFloor();
   };
 
-  shell.append(topbar, viewport, side, warning, onboardingHint, instructor.status, controls);
+  shell.append(topbar, viewport, side, warning, onboardingHint, instructor.status, controls, scaleProbe);
   return {
     shell,
     diveComputer: hud,
