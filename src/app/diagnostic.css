@@ -3206,10 +3206,15 @@ summary:focus-visible {
   background: rgb(0 0 0 / 72%);
 }
 
+/* Close goes under the heading where the two do not fit side by side
+   (#365), as in German at 150 % on a 320 px phone. Where they fit, as at
+   100 %, nothing changes. */
 .help-header {
   position: sticky;
   top: 0;
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
   padding: 1rem 0 0.75rem;
@@ -3259,26 +3264,14 @@ summary:focus-visible {
 
 /* Under large text on a phone (#365) the three columns' longest words, such
    as German's "Gasinformationen" and "Bildschirm", are wider together than
-   the dialog, and the table ran out of it sideways. Where the dialog is
-   narrower than 17 of its own ems, which at 100 % it is not on a 320 px
-   phone (18.2) and at 150 % it is on every phone held upright, a word longer
-   than its column breaks, hyphenated where the language allows, and Close
-   goes under the heading when the two do not fit side by side. */
-.help-overlay {
-  container: help-overlay / inline-size;
-}
-
-@container help-overlay (max-width: 17em) {
-  .help-header {
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
-  }
-
-  .help-table th,
-  .help-table td {
-    overflow-wrap: anywhere;
-    hyphens: auto;
-  }
+   the dialog, and the table ran out of it sideways. Where it would
+   (help-overlay.ts sets data-tight), a word longer than its column breaks,
+   hyphenated where the language allows. Where the table fits, as at 100 %,
+   nothing changes. */
+.help-overlay[data-tight] .help-table th,
+.help-overlay[data-tight] .help-table td {
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .help-hint {
