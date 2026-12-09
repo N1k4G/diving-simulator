@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { HUD_TEXT_SCALE_CAP, hudScaleFactors } from "./hud-text-scale";
+import { HUD_TEXT_SCALE_CAP, hudScaleFactors, viewportFactors } from "./hud-text-scale";
 
 // The HUD's factors under large text (#169): 1 and 1 wherever the HUD's
 // styles are to be what they were, the font held at 130 % above it, and the
@@ -41,5 +41,35 @@ describe("hudScaleFactors", () => {
   it("does not shrink the HUD for smaller text", () => {
     expect(hudScaleFactors(0.85, 1)).toEqual({ font: 1, width: 1 });
     expect(hudScaleFactors(0.85, 0.85)).toEqual({ font: 1, width: 1 });
+  });
+});
+
+// A font size in viewport units (the title's 3vw) under large text (#169): a
+// root font size does not reach it, a text multiplier scales it. Its factor
+// holds what the multiplier makes of it at 130 %, and its hold undoes the
+// multiplier; both 1 wherever the size is to be what it was.
+describe("viewportFactors", () => {
+  it("leaves it as it is at 100 %, up to 130 % and under a root font size alone", () => {
+    for (const scale of [1, 1.15, 1.3]) {
+      expect(viewportFactors(scale, 1).capped).toBe(1);
+      expect(viewportFactors(scale, scale)).toEqual({ capped: 1, held: 1 });
+    }
+    for (const scale of [1.5, 2]) expect(viewportFactors(scale, scale)).toEqual({ capped: 1, held: 1 });
+    expect(viewportFactors(1.304, 1)).toEqual({ capped: 1, held: 1 / 1.304 });
+    expect(viewportFactors(1.1 * 1.1, 1.1).capped).toBe(1);
+  });
+
+  it("holds a text multiplier's share at 130 % above it", () => {
+    for (const scale of [1.5, 1.75, 2]) {
+      const { capped, held } = viewportFactors(scale, 1);
+      expect(capped * scale).toBeCloseTo(HUD_TEXT_SCALE_CAP, 10);
+      expect(held * scale).toBeCloseTo(1, 10);
+    }
+  });
+
+  it("takes both at once: the multiplier grows it by what the root leaves to 130 %, as the HUD's width", () => {
+    const { capped, held } = viewportFactors(1.2 * 1.5, 1.2);
+    expect(capped * 1.5).toBeCloseTo(hudScaleFactors(1.2 * 1.5, 1.2).width, 10);
+    expect(held * 1.5).toBeCloseTo(1, 10);
   });
 });

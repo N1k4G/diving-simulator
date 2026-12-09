@@ -717,6 +717,11 @@ summary:focus-visible {
      buttons. It is held at 130 % with the HUD (--hud-font-factor), and on
      the smallest phones upright, under larger text, at 100 % (below). */
   --wreck-chrome-factor: var(--hud-font-factor, 1);
+  /* A size in viewport units does not grow with the root, only with a
+     text multiplier, so it takes the multiplier's share of the cap
+     (--hud-viewport-factor) and of the hold (--wreck-text-viewport-hold),
+     not the factor above (the title's 3vw, #169). */
+  --wreck-chrome-viewport-factor: var(--hud-viewport-factor, 1);
 
   position: relative;
   display: grid;
@@ -763,7 +768,7 @@ summary:focus-visible {
 
 .wreck-title {
   margin: 0;
-  font-size: clamp(1.35rem * var(--wreck-chrome-factor, 1), 3vw, 2rem * var(--wreck-chrome-factor, 1));
+  font-size: clamp(1.35rem * var(--wreck-chrome-factor, 1), 3vw * var(--wreck-chrome-viewport-factor, 1), 2rem * var(--wreck-chrome-factor, 1));
 }
 
 .status-chip {
@@ -1799,6 +1804,7 @@ summary:focus-visible {
 @media (width < 360px) and (orientation: portrait), (height <= 600px) and (orientation: portrait) {
   .wreck-shell {
     --wreck-chrome-factor: var(--wreck-text-hold, 1);
+    --wreck-chrome-viewport-factor: var(--wreck-text-viewport-hold, 1);
   }
 
   .wreck-shell[data-larger-text] .wreck-ccr button {
@@ -2658,6 +2664,7 @@ summary:focus-visible {
        DejaVu. */
     .wreck-shell {
       --wreck-chrome-factor: var(--wreck-text-hold, 1);
+      --wreck-chrome-viewport-factor: var(--wreck-text-viewport-hold, 1);
     }
 
     .wreck-shell[data-larger-text] .wreck-hud {

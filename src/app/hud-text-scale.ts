@@ -20,7 +20,9 @@
 // `--hud-font-factor` on the HUD's font sizes, which holds them at their
 // size at 130 %, and `--hud-width-factor` on the HUD's width, which grows it
 // with a text multiplier up to 130 %, as a root font size grows it by
-// itself, so a reading is never wider than its panel. Lengths in rem stop at
+// itself, so a reading is never wider than its panel; and
+// `--hud-viewport-factor`, the same cap for a size in viewport units, which
+// only a text multiplier reaches (viewportFactors). Lengths in rem stop at
 // 130 % of 16 px in the style sheet (`--hud-rem`). At 100 % and up to 130 %
 // of a root font size both factors are 1 and are not written, so the HUD's
 // styles are what they were.
@@ -68,6 +70,32 @@ export function hudScaleFactors(textScale: number, rootScale: number): HudScaleF
   const rootPart = Math.min(rootScale, HUD_TEXT_SCALE_CAP);
   const width = Math.min(rootPart * multiplier, HUD_TEXT_SCALE_CAP) / rootPart;
   return { font, width: width <= 1 + SCALE_TOLERANCE ? 1 : width };
+}
+
+export interface ViewportFactors {
+  /** On a size in viewport units held at 130 %: the multiplier's share of the cap. */
+  readonly capped: number;
+  /** On a size in viewport units held at 100 % (the smallest phones): 1 ÷ the multiplier. */
+  readonly held: number;
+}
+
+/**
+ * The factors for a font size in viewport units (the title's 3vw). A root
+ * font size does not reach vw, so the rem factors (`--hud-font-factor`,
+ * `--wreck-text-hold`) would shrink it under a root model; a text
+ * multiplier scales it as it scales every computed size. So it takes the
+ * multiplier's part alone: up to the cap it grows as the HUD's width does,
+ * by what the root leaves to 130 % (`width`), and held, it is undone. 1 up to
+ * 130 % in either model and wherever there is no multiplier.
+ */
+export function viewportFactors(textScale: number, rootScale: number): ViewportFactors {
+  const multiplier = textScale / rootScale;
+  if (multiplier <= 1 + SCALE_TOLERANCE) {
+    return { capped: 1, held: 1 };
+  }
+  const rootPart = Math.min(rootScale, HUD_TEXT_SCALE_CAP);
+  const capped = Math.min(rootPart * multiplier, HUD_TEXT_SCALE_CAP) / rootPart / multiplier;
+  return { capped: Math.abs(capped - 1) <= SCALE_TOLERANCE ? 1 : capped, held: 1 / multiplier };
 }
 
 /** The probe: hidden, out of the flow and out of the accessibility tree. */
@@ -121,18 +149,23 @@ export function trackHudTextScale(probe: HTMLElement, host: HTMLElement): () => 
       return;
     }
     const rootScale = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / DEFAULT_FONT_PX;
-    const factors = hudScaleFactors(textScale, rootScale > 0 ? rootScale : 1);
+    const root = rootScale > 0 ? rootScale : 1;
+    const factors = hudScaleFactors(textScale, root);
+    const viewport = viewportFactors(textScale, root);
     setFactor(host, "--hud-font-factor", factors.font);
     setFactor(host, "--hud-width-factor", factors.width);
+    setFactor(host, "--hud-viewport-factor", viewport.capped);
     // Under larger text a short phone's rows close up, and on the smallest
     // phones the text around the HUD keeps its size at 100 % (diagnostic.css).
     if (textScale > 1 + SCALE_TOLERANCE) {
       host.style.setProperty("--hud-value-line-height", "1");
       host.style.setProperty("--wreck-text-hold", (1 / textScale).toFixed(4));
+      setFactor(host, "--wreck-text-viewport-hold", viewport.held);
       host.dataset.largerText = "";
     } else {
       host.style.removeProperty("--hud-value-line-height");
       host.style.removeProperty("--wreck-text-hold");
+      host.style.removeProperty("--wreck-text-viewport-hold");
       delete host.dataset.largerText;
     }
   };

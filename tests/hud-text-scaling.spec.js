@@ -339,7 +339,9 @@ function inspectHud(controlLabels) {
   }
 
   const fonts = {};
-  for (const element of document.querySelectorAll('.wreck-hud dt, .wreck-hud dd, .wreck-warning, [data-gas-info] *')) {
+  // The HUD's text, and the dive screen's own around it: the topbar's name
+  // and chips and the keys' line (held at 130 % with the HUD).
+  for (const element of document.querySelectorAll('.wreck-hud dt, .wreck-hud dd, .wreck-warning, [data-gas-info] *, .wreck-eyebrow, .wreck-title, .status-chip, .speed-chip, .controls-hint')) {
     if (!drawn(element)) continue;
     const row = element.closest('[data-hud-metric]');
     const key = row ? `${row.dataset.hudMetric} ${element.tagName}` : `${element.className || element.tagName}`;
@@ -399,16 +401,25 @@ const CONTROL_LABELS = {
 /** Where the dive's control labels keep their 100 % size under larger text. */
 const HELD = new Set([...SMALL_PHONES.map((size) => size.name), '568x320']);
 const DESKTOP = [{ name: '1280x720', width: 1280, height: 720 }];
+/**
+ * Windows where the title's 3vw lies between its bounds (21.6 and 32 px at
+ * 100 %, src/app/diagnostic.css), so its size follows the width: 24 px at
+ * 800 and 30.72 px at 1024.
+ */
+const MID_DESKTOP = [
+  { name: '800x720', width: 800, height: 720 },
+  { name: '1024x768', width: 1024, height: 768 },
+];
 const PANELS = ['plain', 'gas page', 'instructor panel'];
 
 /** Every size and panel of one dive at one zoom: what is wrong, the least margins, and the HUD's font sizes by size and panel. */
-async function survey(browser, { locale, touch, zoom, dive, small = false, upright = true }) {
+async function survey(browser, { locale, touch, zoom, dive, small = false, upright = true, mid = false }) {
   const { context, page } = await openDive(browser, { locale, touch, zoom, dive });
   const found = { readouts: [], rule8: [], fonts: {} };
   const margins = { readout: Infinity, controls: Infinity, chipToHud: Infinity };
   try {
     const phones = [...PHONES, ...(small ? SMALL_PHONES : [])].filter((size) => upright || size.width > size.height);
-    for (const size of touch ? phones : DESKTOP) {
+    for (const size of touch ? phones : [...DESKTOP, ...(mid ? MID_DESKTOP : [])]) {
       await stage(page, size);
       for (const panel of PANELS) {
         if (panel !== 'plain' && !(await setPanel(page, panel, true))) continue;
@@ -495,29 +506,31 @@ for (const { locale, touch, dive, zoom, small, upright = true, everyEngine } of 
  * text model, Android's, rule 8 holds too (the dive's buttons' labels are
  * held at 130 % with the HUD; their sizes are among the fonts compared). In
  * Chromium four cylinders, the bailout and the low O2 cylinder on the
- * phones, the latter two also on the smallest and the last on the desktop;
- * in Firefox and WebKit the low O2 cylinder on the phones in the text model.
+ * phones, the latter two also on the smallest and the last on the desktop,
+ * there also at 800x720 and 1024x768, where the title's size follows the
+ * window's width; in Firefox and WebKit the low O2 cylinder on the phones in
+ * the text model.
  */
 const ABOVE_130 = [
   { dive: 'ccrO2', touch: true, model: 'text', scales: [1.5, 2], small: true, everyEngine: true },
   { dive: 'ccrBail', touch: true, model: 'text', scales: [2], small: true },
   { dive: 'ccrO2', touch: true, model: 'root', scales: [1.5, 2], small: true },
   { dive: 'tec', touch: true, model: 'text', scales: [2] },
-  { dive: 'ccrO2', touch: false, model: 'text', scales: [2] },
-  { dive: 'ccrO2', touch: false, model: 'root', scales: [2] },
+  { dive: 'ccrO2', touch: false, model: 'text', scales: [1.5, 2], mid: true },
+  { dive: 'ccrO2', touch: false, model: 'root', scales: [1.5, 2], mid: true },
 ];
 
-for (const { dive, touch, model, scales, small = false, everyEngine } of ABOVE_130) {
+for (const { dive, touch, model, scales, small = false, mid = false, everyEngine } of ABOVE_130) {
   const label = `${dive}, ${touch ? 'phones' : 'desktop'}, ${model} model`;
   test(`above 130 %: the HUD keeps its size at 130 % and its readouts stay whole and uncovered (${label})`, async ({ browser, browserName }) => {
     test.skip(!everyEngine && browserName !== 'chromium', 'the full matrix runs in Chromium');
-    test.setTimeout(150_000);
-    const at130 = await survey(browser, { locale: 'en-GB', touch, zoom: { model, scale: 1.3 }, dive: DIVES[dive], small });
+    test.setTimeout(mid ? 240_000 : 150_000);
+    const at130 = await survey(browser, { locale: 'en-GB', touch, zoom: { model, scale: 1.3 }, dive: DIVES[dive], small, mid });
     expect(Object.keys(at130.fonts).length).toBeGreaterThan(0);
     const problems = [];
     for (const scale of scales) {
       const zoom = { model, scale };
-      const found = await survey(browser, { locale: 'en-GB', touch, zoom, dive: DIVES[dive], small });
+      const found = await survey(browser, { locale: 'en-GB', touch, zoom, dive: DIVES[dive], small, mid });
       logMargins(`${label}, ${zoomName(zoom)}`, found.margins);
       problems.push(...found.readouts.map((p) => `${zoomName(zoom)}, ${p}`));
       if (model === 'text') problems.push(...found.rule8.map((p) => `${zoomName(zoom)}, ${p}`));
@@ -560,7 +573,7 @@ test('page zoom does not set off the cap: 200 % of 1280x720 draws the HUD as 100
         }
         return {
           ratio: window.devicePixelRatio,
-          factors: ['--hud-font-factor', '--hud-width-factor', '--wreck-text-hold'].map((name) => style.getPropertyValue(name).trim()).join(''),
+          factors: ['--hud-font-factor', '--hud-width-factor', '--hud-viewport-factor', '--wreck-text-hold', '--wreck-text-viewport-hold'].map((name) => style.getPropertyValue(name).trim()).join(''),
           largerText: shell.hasAttribute('data-larger-text'),
           fonts,
         };
