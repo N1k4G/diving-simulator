@@ -167,6 +167,7 @@ for (const locale of LOCALES) {
           await textZoom(page, scale, { model });
           const problems = [];
           const margins = {};
+          const checks = { margins, overlap: true };
           await page.goto('/dist/');
           await page.locator('[data-accept-safety]').click();
           await page.locator('.setup-screen').waitFor();
@@ -174,7 +175,7 @@ for (const locale of LOCALES) {
           await page.locator('[data-setup-group=site] [data-setup-option=cave]').check();
           await page.locator('[data-start-dive]').click();
           await page.locator('[data-unavailable-site]').waitFor();
-          await check(page, problems, 'unavailable site', '[data-unavailable-site]', '[data-back-to-setup]', margins);
+          await check(page, problems, 'unavailable site', '[data-unavailable-site]', '[data-back-to-setup]', checks);
           await page.locator('[data-back-to-setup]').click();
           await page.locator('.setup-screen').waitFor();
 
@@ -185,11 +186,11 @@ for (const locale of LOCALES) {
             await page.reload();
             await page.locator('[data-resume-continue]').click();
             await page.locator(ending.screen).waitFor();
-            await check(page, problems, ending.label, ending.screen, ending.primary, margins);
+            await check(page, problems, ending.label, ending.screen, ending.primary, checks);
             if (ending.help) {
               await page.locator('[data-help-open]').click();
               await expect(page.locator('[data-help-overlay]')).toHaveJSProperty('open', true);
-              await check(page, problems, `help over the ${ending.label}`, '[data-help-overlay]', '[data-help-close]', margins);
+              await check(page, problems, `help over the ${ending.label}`, '[data-help-overlay]', '[data-help-close]', checks);
               await page.locator('[data-help-close]').click();
             }
           }
@@ -203,7 +204,7 @@ for (const locale of LOCALES) {
           await page.locator('[data-renderer=pixi] canvas').waitFor();
           await page.keyboard.press('h');
           await expect(page.locator('[data-help-overlay]')).toHaveJSProperty('open', true);
-          await check(page, problems, 'help at a rebreather\'s surface', '[data-help-overlay]', '[data-help-close]', margins);
+          await check(page, problems, 'help at a rebreather\'s surface', '[data-help-overlay]', '[data-help-close]', checks);
 
           // Rule 8: the closest case of each limit, for the PR's margins.
           const closest = Object.entries(margins)

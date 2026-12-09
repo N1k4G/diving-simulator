@@ -116,6 +116,38 @@ function primaryReachable(selector) {
   return top && button.contains(top) ? null : `${selector} is covered by ${top && top.tagName}`;
 }
 
+/**
+ * Text that meets other text (#365): two elements' lines overlapping by more
+ * than a pixel each way, neither element inside the other. The result
+ * screens' probe at 200 % saw lines run into each other there.
+ */
+function textOverlaps(screenSelector) {
+  const screen = document.querySelector(screenSelector);
+  if (!screen) return [];
+  const lines = [];
+  for (const el of screen.querySelectorAll('*')) {
+    if (!el.getClientRects().length || el.closest('[hidden]')) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    lines.push({ el, rects: [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0) });
+  }
+  const name = (el) => `${el.tagName.toLowerCase()} "${(el.textContent || '').trim().slice(0, 24)}"`;
+  const problems = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const a = lines[i];
+      const b = lines[j];
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const meet = a.rects.some((ra) => b.rects.some((rb) =>
+        Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left) > 1
+        && Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) > 1));
+      if (meet) problems.push(`${name(a.el)} meets ${name(b.el)}`);
+    }
+  }
+  return problems;
+}
+
 async function settle(page) {
   await page.evaluate(() => new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
@@ -124,12 +156,16 @@ async function settle(page) {
 
 /**
  * Runs the checks on `screen` and adds what fails to `problems`, labelled.
- * With `margins`, the closest case of each limit is kept in it as well.
+ * With `margins`, the closest case of each limit is kept in it as well; with
+ * `overlap`, text meeting other text is a problem too.
  */
-async function check(page, problems, label, screen, primary, margins) {
+async function check(page, problems, label, screen, primary, { margins, overlap } = {}) {
   await settle(page);
   const found = await page.evaluate(inspectScreen, screen);
   for (const problem of found.problems) problems.push(`${label}: ${problem}`);
+  if (overlap) {
+    for (const problem of await page.evaluate(textOverlaps, screen)) problems.push(`${label}: ${problem}`);
+  }
   if (margins) {
     for (const [key, value] of Object.entries(found.margins)) {
       if (value < (margins[key]?.value ?? Infinity)) margins[key] = { value, where: label };
