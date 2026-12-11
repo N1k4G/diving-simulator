@@ -10,6 +10,7 @@ on:
 jobs:
   release-label:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       # write, not read: `gh pr edit --add-label` issues the addLabelsToLabelable
