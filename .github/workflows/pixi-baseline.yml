@@ -105,6 +105,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       # Deliberately read-only: this job runs code from target_ref.
       contents: read
@@ -171,7 +172,7 @@ jobs:
           }
           echo "Recording baseline on branch: $TARGET_REF (as refs/heads/$TARGET_REF)"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # refs/heads/ is supplied here rather than trusting the input to be
           # a branch: checkout accepts branches, tags and SHAs alike, so an
@@ -192,7 +193,7 @@ jobs:
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Recording the baseline for commit $SHA"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
           # No `cache: npm` here, deliberately — CodeQL flagged the original as
@@ -224,7 +225,7 @@ jobs:
         run: git --no-pager diff --stat tests/fixtures/reference-frames/pixi/
 
       - name: Upload the recorded baseline
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pixi-baseline-linux
           path: tests/fixtures/reference-frames/pixi/linux/
@@ -234,6 +235,7 @@ jobs:
   commit:
     needs: record
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       # The write permission lives only here, where no target_ref code runs.
       contents: write
@@ -249,12 +251,12 @@ jobs:
       # code it claims to. Pinning makes that case fail instead: the commit
       # is built on the recorded SHA, so if the branch has moved the push
       # below is not a fast-forward and is rejected.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.record.outputs.recorded_sha }}
 
       - name: Download the recorded baseline
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: pixi-baseline-linux
           path: tests/fixtures/reference-frames/pixi/linux

@@ -433,7 +433,10 @@ Left for a later slice or the device:
 - Build the web application once, test those exact bytes, record their SHA-256,
   and deploy that artifact. A deployment job must not rewrite or delete files
   after the artifact has passed its release checks.
-- Keep application deployment separate from Terraform provider/state changes.
+- Keep application deployment separate from infrastructure changes. The
+  Cloudflare Pages project, its domain and the DNS record are managed in the
+  private infrastructure repository, not here; this repository only deploys
+  the site into the existing project.
 - Web rollback redeploys the previous verified artifact. Mobile rollback halts
   staged rollout; save migrations remain forward compatible.
 
