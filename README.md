@@ -258,6 +258,8 @@ Two things about it are deliberate and easy to undo by accident:
 
 So a PR is fully checked (and produces screenshots for review) before merge, and deployment only happens once the change lands on `main`.
 
+The Cloudflare Pages project, its custom domain and the DNS record are not defined in this repository; they are managed in the private infrastructure repository. `deploy.yml` only uploads the site with `wrangler pages deploy` and needs nothing from there but the project name `diving-simulator`. Actions are pinned to full commit SHAs (Dependabot raises them); the wrangler version is pinned in `deploy.yml` and raised by hand.
+
 ### Dev container
 
 `.devcontainer/` defines a Linux container on the Playwright image, pinned to the
