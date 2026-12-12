@@ -1,9 +1,14 @@
 name: Release Label
 
 on:
-  # Uses pull_request_target so the workflow can apply labels even when the PR
-  # comes from a fork. It intentionally does not check out or run PR code.
-  pull_request_target:
+  # pull_request, not pull_request_target: since 2 December 2026 GitHub's default
+  # Actions policy blocks pull_request_target on public repositories, and every
+  # run of this workflow ended in startup_failure without starting a job.
+  # On pull_request the token can still write labels for branches of this
+  # repository and, through the explicit permissions below, for Dependabot. For
+  # a pull request from a fork the token stays read-only: the label cannot be
+  # applied automatically there and has to be set by a maintainer.
+  pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
@@ -15,9 +20,10 @@ jobs:
       contents: read
       # write, not read: `gh pr edit --add-label` issues the addLabelsToLabelable
       # mutation against a PullRequest node, which the issues scope does not cover
-      # ("Resource not accessible by integration"). Safe to elevate here only
-      # because this job never checks out or executes PR code, and reads the
-      # untrusted title through env rather than ${{ }} interpolation.
+      # ("Resource not accessible by integration"). GitHub grants the write
+      # scope only to branches of this repository and to Dependabot, never to a
+      # fork. The job checks out no code and reads the untrusted title through
+      # env rather than ${{ }} interpolation.
       pull-requests: write
     steps:
       - name: Auto-label and enforce release bump
@@ -52,7 +58,10 @@ jobs:
             esac
 
             if [ -n "$inferred" ]; then
-              gh pr edit "$PR_NUMBER" --repo "$REPO" --add-label "$inferred"
+              # Fails on a pull request from a fork, whose token is read-only. The
+              # check below then reports the missing label; name the one to add.
+              gh pr edit "$PR_NUMBER" --repo "$REPO" --add-label "$inferred" ||
+                echo "::warning::Could not add $inferred automatically; a maintainer has to add it by hand."
             fi
           fi
 
