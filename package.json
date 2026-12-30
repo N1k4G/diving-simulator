@@ -43,7 +43,7 @@
     "interior:update": "node scripts/interior-optics-check.mjs --update"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.3",
+    "@capacitor/cli": "^8.7.2",
     "@playwright/test": "^1.65.1",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
